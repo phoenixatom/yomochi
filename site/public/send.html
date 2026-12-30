@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Send a book to a Kobo from your browser: Yomochi</title>
-<meta name="description" content="Send an EPUB, PDF or comic to a Kobo that isn’t on your Wi-Fi. The book is encrypted in your browser, and the Kobo downloads it when it’s next online.">
+<meta name="description" content="Send EPUB, PDF and comic files to a Kobo from your browser, without an app. Works on the same Wi-Fi, or from anywhere with the Kobo’s link code.">
 <link rel="canonical" href="https://yomochi.seastack.mv/send">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Yomochi">
 <meta property="og:url" content="https://yomochi.seastack.mv/send">
 <meta property="og:title" content="Send a book to a Kobo from your browser: Yomochi">
-<meta property="og:description" content="Send an EPUB, PDF or comic to a Kobo that isn’t on your Wi-Fi. The book is encrypted in your browser, and the Kobo downloads it when it’s next online.">
+<meta property="og:description" content="Send EPUB, PDF and comic files to a Kobo from your browser, without an app. Works on the same Wi-Fi, or from anywhere with the Kobo’s link code.">
 <meta property="og:image" content="https://yomochi.seastack.mv/img/social-send.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -30,13 +30,25 @@
 </div></header>
 <main class="narrow">
 <h1>Send a book</h1>
-<p class="lead">Send a book to a Kobo that isn’t on your Wi-Fi. It’s encrypted in your browser before it’s uploaded, and the Kobo downloads it when its Wi-Fi is on.</p>
+<p class="lead">Send books to a Kobo from this browser, without the app. The Kobo needs Yomochi <a href="/install">installed</a>.</p>
 <div class="panel">
-  <label class="field">Link code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
-  <p class="note" id="codeNote" style="margin-top:10px">In the Kobo’s menu, tap <b>Yomochi link code</b>. In the app, it’s in Settings.</p>
+  <h2>Choose a Kobo</h2>
+  <p class="note" id="findNote" role="status">This page can find Kobos that are awake on the same Wi-Fi as this device.</p>
+  <button class="button" id="find">Find Kobos on This Wi-Fi</button>
+  <p id="direct" hidden><a class="button quiet" href="http://yomochi.local">Open the Kobo’s Page</a></p>
+  <ul class="choices" id="kobos"><li><label><input type="radio" name="to" value="code" id="useCode"><span><b>A Kobo somewhere else</b><small>Uses its link code. The book is encrypted in this browser, and the Kobo downloads it when its Wi-Fi is on.</small></span></label></li></ul>
+  <div id="pinField" hidden><label class="field">PIN<input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+    <p class="note" id="pinNote" style="margin-top:10px">It’s in the app’s settings, or tap <b>Yomochi status</b> in the Kobo’s menu.</p></div>
+  <div id="codeField" hidden>
+    <label class="field">Link code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+    <p class="note" id="codeNote" style="margin-top:10px">In the Kobo’s menu, tap <b>Yomochi link code</b>. In the app, it’s in Settings.</p>
+    <label class="note" style="display:flex;gap:9px;margin-top:12px"><input type="checkbox" id="remember"> Remember this code in this browser</label>
+  </div>
+</div>
+<div class="panel">
+  <h2>Choose books</h2>
   <label class="drop" id="drop"><b>Choose books</b> or drop them here<input type="file" id="files" multiple accept=".epub,.pdf,.mobi,.cbz,.cbr,.txt,.html,.htm,.rtf" hidden></label>
   <ul class="files" id="list"></ul>
-  <label class="note" style="display:flex;gap:9px;margin-top:16px"><input type="checkbox" id="remember"> Remember this code in this browser</label>
 </div>
 </main>
 

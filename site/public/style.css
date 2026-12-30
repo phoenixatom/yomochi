@@ -126,6 +126,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .panel h3 { font-size: 19px; letter-spacing: -.01em; margin: 30px 0 6px; }
 .choices { list-style: none; margin: 14px 0 0 !important; padding: 0; background: #fff; border-radius: 18px; }
 .choices li { margin: 0 !important; padding: 15px 18px; } .choices li + li { border-top: 1px solid var(--line); }
+.panel > .choices { margin-top: 22px !important; } #direct { margin: 0; }
 .choices label { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; }
 .choices input, .panel input[type=checkbox] { flex: none; width: 21px; height: 21px; margin: 3px 0 0; accent-color: var(--green); }
 .choices small { display: block; font-size: 15.5px; line-height: 1.45; color: var(--muted); }

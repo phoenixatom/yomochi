@@ -140,7 +140,7 @@ page('index.html','Yomochi: send books to your Kobo from your phone','Yomochi se
     <div><h3>Several Kobos</h3><p>Give each Kobo a name and switch between them. The app shows their battery and free space.</p></div>
     <div><h3>Book details</h3><p>Looks up missing titles, authors and covers. You choose which services it asks, or turn it off.</p></div>
     <div><h3>PIN</h3><p>Set a PIN if other people use your Wi-Fi. Yomochi has no accounts and no tracking.</p></div>
-    <div><h3>Web page</h3><p>The Kobo has its own web page, so you can use it from any browser on the same Wi-Fi.</p></div>
+    <div><h3>Without the app</h3><p>You can <a href="/send">send books from a browser</a>. On the same Wi-Fi, the Kobo’s own page at <a href="http://yomochi.local">yomochi.local</a> also shows your library.</p></div>
   </div>
 </div></section>
 
@@ -193,21 +193,34 @@ page('install.html','Install Yomochi and NickelMenu on a Kobo from your browser'
 <p>Connect the Kobo above, then <button class="button quiet" id="remove" style="padding:8px 16px;font-size:15px" disabled>Remove Yomochi</button></p>
 </main>
 ''','<script type="module" src="/install.js"></script>\n')
-page('send.html','Send a book to a Kobo from your browser: Yomochi','Send an EPUB, PDF or comic to a Kobo that isn’t on your Wi-Fi. The book is encrypted in your browser, and the Kobo downloads it when it’s next online.','''<main class="narrow">
+page('send.html','Send a book to a Kobo from your browser: Yomochi','Send EPUB, PDF and comic files to a Kobo from your browser, without an app. Works on the same Wi-Fi, or from anywhere with the Kobo’s link code.','''<main class="narrow">
 <h1>Send a book</h1>
-<p class="lead">Send a book to a Kobo that isn’t on your Wi-Fi. It’s encrypted in your browser before it’s uploaded, and the Kobo downloads it when its Wi-Fi is on.</p>
+<p class="lead">Send books to a Kobo from this browser, without the app. The Kobo needs Yomochi <a href="/install">installed</a>.</p>
 <div class="panel">
-  <label class="field">Link code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
-  <p class="note" id="codeNote" style="margin-top:10px">In the Kobo’s menu, tap <b>Yomochi link code</b>. In the app, it’s in Settings.</p>
+  <h2>Choose a Kobo</h2>
+  <p class="note" id="findNote" role="status">This page can find Kobos that are awake on the same Wi-Fi as this device.</p>
+  <button class="button" id="find">Find Kobos on This Wi-Fi</button>
+  <p id="direct" hidden><a class="button quiet" href="http://yomochi.local">Open the Kobo’s Page</a></p>
+  <ul class="choices" id="kobos"><li><label><input type="radio" name="to" value="code" id="useCode"><span><b>A Kobo somewhere else</b><small>Uses its link code. The book is encrypted in this browser, and the Kobo downloads it when its Wi-Fi is on.</small></span></label></li></ul>
+  <div id="pinField" hidden><label class="field">PIN<input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+    <p class="note" id="pinNote" style="margin-top:10px">It’s in the app’s settings, or tap <b>Yomochi status</b> in the Kobo’s menu.</p></div>
+  <div id="codeField" hidden>
+    <label class="field">Link code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+    <p class="note" id="codeNote" style="margin-top:10px">In the Kobo’s menu, tap <b>Yomochi link code</b>. In the app, it’s in Settings.</p>
+    <label class="note" style="display:flex;gap:9px;margin-top:12px"><input type="checkbox" id="remember"> Remember this code in this browser</label>
+  </div>
+</div>
+<div class="panel">
+  <h2>Choose books</h2>
   <label class="drop" id="drop"><b>Choose books</b> or drop them here<input type="file" id="files" multiple accept=".epub,.pdf,.mobi,.cbz,.cbr,.txt,.html,.htm,.rtf" hidden></label>
   <ul class="files" id="list"></ul>
-  <label class="note" style="display:flex;gap:9px;margin-top:16px"><input type="checkbox" id="remember"> Remember this code in this browser</label>
 </div>
 </main>
 ''','<script type="module" src="/send.js"></script>\n')
 page('privacy.html','Privacy: Yomochi','Yomochi has no accounts, ads, analytics or tracking. What the app, the Kobo and our server do with your books and data.','''<main class="narrow">
 <h1>Privacy</h1><p class="lead">Yomochi has no accounts, ads, analytics or tracking. This page lists everything it does with your data.</p>
 <h2>On your Wi-Fi</h2><p>The app talks directly to your Kobo. Books, reading progress and highlights go between the two and nowhere else. The app keeps a copy of what your Kobo showed last, on your phone only.</p>
+<h2>Finding a Kobo from this website</h2><p>The Send page can look for Kobos on your Wi-Fi if you click the button and your browser gets your permission. It asks each Kobo for its name, battery and free space, and sends books straight to it. None of that goes through our server.</p>
 <h2>Send from Anywhere (off unless you turn it on)</h2><p>Books are encrypted on your device with a key made from your Kobo’s link code, and stored on our server, hosted by Cloudflare, until your Kobo collects them or for 7 days. We can’t open them. The server sees the size of each book, when it was sent, and like any server, the network address it came from, which is used to limit abuse and isn’t stored by us.</p>
 <h2>Looking up book details (can be switched off)</h2><p>If a book’s title, author or cover is missing or messy, your Kobo asks the services you chose (Apple Books, Open Library, Google Books or Hardcover) for it. They receive the title and author.</p>
 <h2>Deleting your data</h2><p>Turning off Send from Anywhere makes the link code stop working, and anything still waiting is deleted within 7 days. Deleting the app deletes what it kept on your phone.</p>

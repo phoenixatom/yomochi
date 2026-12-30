@@ -38,8 +38,10 @@
   Looking up details sends the book's title and author to the services you choose:
   Apple Books, Open Library, Google Books or Hardcover. You can turn it off, and
   you can set a PIN.
-- **Works in a browser.** The Kobo has a web page at `http://kobo-xxxx.local`, for
-  Android phones and laptops.
+- **Works in a browser.** You can send books from
+  [yomochi.seastack.mv/send](https://yomochi.seastack.mv/send). In Chrome and Edge
+  the page finds Kobos on the same Wi‑Fi, if you allow it. In any browser, you can
+  open the Kobo's own page at `http://yomochi.local`.
 - **Works with other mods.** It installs alongside NickelMenu, NickelHook mods and
   KOReader, and adds NickelMenu and NickelDBus if they're missing.
 
@@ -251,6 +253,10 @@ By default, anyone on the same Wi‑Fi can list, send and delete books while the
 Kobo's Wi‑Fi is on. On networks you share with others, set a PIN in the settings. After five wrong PINs, the Kobo refuses tries for 30
 seconds. Forgot it? **Yomochi status** in the Kobo's menu shows it, and **Yomochi
 remove PIN** clears it.
+
+The website's Send page can ask a Kobo for its name, battery and free space, and
+send it books, using the PIN if there is one. It can't see or delete what's on the
+Kobo. To turn that off, start the agent with `-site ""`.
 
 With Send from Anywhere, the link code is the key: anyone who has it can send books
 to the Kobo and open the ones that are waiting. The server never gets the code and
