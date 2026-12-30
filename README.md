@@ -1,51 +1,43 @@
 <p align="center">
-  <img src="docs/mascot.png" width="150" alt="The EzKobo mascot, a green leaf-eared creature in a scarf">
+  <img src="docs/mascot.png" width="150" alt="The Yomochi mascot, a green sprout reading on an e-reader">
 </p>
 
-<h1 align="center">EzKobo</h1>
+<h1 align="center">Yomochi</h1>
 
-<p align="center"><b>Send books to your Kobo over Wi‑Fi.</b><br>
-Pick a book on your iPhone, tap your Kobo, done. No cable, no cloud, no account.</p>
+<p align="center">Send books from your iPhone to your Kobo over Wi‑Fi, without a cable or an account.</p>
 
 <p align="center">
-  <img src="docs/home-light.png" width="250" alt="EzKobo home: reading stats, Continue Reading with the mascot, and Also Reading">
+  <img src="docs/home-light.png" width="250" alt="Yomochi home: reading stats, Continue Reading with the mascot, and Also Reading">
   &nbsp;
-  <img src="docs/home-dark.png" width="250" alt="EzKobo app in dark mode">
-  &nbsp;
-  <img src="docs/web-home.png" width="250" alt="The same view as a web page, served by the Kobo itself">
+  <img src="docs/home-dark.png" width="250" alt="Yomochi in dark mode">
 </p>
 
-## Why EzKobo
+> [!NOTE]
+> Yomochi used to be called EzKobo. The code here and the latest release (0.4.0)
+> still use the old name and look, so the instructions below do too. The
+> screenshots above are from the next version.
 
-Getting your own books onto a Kobo usually means a USB cable, Calibre, or
-uploading to someone's cloud. EzKobo makes it a two-tap job over the Wi‑Fi you
-already have:
+## What it does
 
-- **It just shows up.** Your Kobos appear in the app on their own, like a
-  printer on your network. Nothing to pair, no IP addresses.
-- **Every Kobo, at a glance.** Battery, free space and reading stats. Name
-  each Kobo and switch between them with one tap.
-- **Send from anywhere.** From the app, or the Share sheet in Files, Safari,
-  Mail and other apps.
-- **Books arrive ready to read.** EPUBs are converted to Kobo's own KEPUB
-  format, messy titles and authors are cleaned up (missing details and covers
-  are looked up online), files are named "Author - Title", and the book shows
-  up in your Kobo library by itself.
-- **Your library in your pocket.** Browse, search and delete books, with real
-  titles, authors and reading progress, and see which books haven't been
-  imported yet.
-- **Your reading, at a glance.** What you're reading now with covers and time
-  left, reading stats, and every book's details, highlights and notes, with
-  where each sits in the book (copy or share them). Hide books you've put down.
-- **Private by design.** Books go phone → your Wi‑Fi → Kobo, never through a
-  cloud. The optional details lookup sends only a book's title and author, to
-  the sources you pick: Apple Books, Open Library, Google Books or Hardcover.
-- **Optional PIN.** Keep others on your Wi‑Fi from seeing or changing your
-  books.
-- **No app? Use a browser.** Every Kobo also serves the same view at
-  `http://kobo-xxxx.local`, for Android phones and laptops.
-- **Plays nicely with mods.** Installs alongside NickelMenu, NickelHook mods
-  and KOReader, and adds NickelMenu and NickelDBus for you if they're missing.
+- **Finds your Kobos.** They show up in the app when they're on the same Wi‑Fi.
+  The app shows each one's battery and free space, and you can name them.
+- **Sends books.** Choose files in the app, or use the Share sheet in Files,
+  Safari, Mail and other apps.
+- **Prepares them for the Kobo.** EPUBs are converted to KEPUB, Kobo's own format.
+  Missing titles, authors and covers are looked up, files are named "Author -
+  Title", and the book is added to the Kobo's library.
+- **Shows your library.** You can browse, search and delete books, and see which
+  ones haven't been imported yet.
+- **Shows your reading.** Progress, time left and reading stats, plus the
+  highlights and notes in each book, which you can copy or share.
+- **Keeps things private.** Books go from your phone to the Kobo over your own Wi‑Fi.
+  Looking up details sends the book's title and author to the services you choose:
+  Apple Books, Open Library, Google Books or Hardcover. You can turn it off, and
+  you can set a PIN.
+- **Works in a browser.** The Kobo has a web page at `http://kobo-xxxx.local`, for
+  Android phones and laptops.
+- **Works with other mods.** It installs alongside NickelMenu, NickelHook mods and
+  KOReader, and adds NickelMenu and NickelDBus if they're missing.
 
 ### Send from any app
 
@@ -91,7 +83,7 @@ it, and is frozen while the Kobo sleeps.
 
 ### Download (no tools needed)
 
-1. From the [latest release](https://github.com/phoenixatom/ezkobo/releases/latest),
+1. From the [latest release](https://github.com/phoenixatom/yomochi/releases/latest),
    download **`KoboRoot-with-NickelMenu.tgz`** if your Kobo doesn't have
    [NickelMenu](https://pgaskin.net/NickelMenu/) yet, otherwise
    **`KoboRoot.tgz`**. Both include NickelDBus.
@@ -233,5 +225,5 @@ go run ./cmd/ezkobo serve -addr :8081 -dir tmp/libra -state tmp/libra-state -res
 [MIT](LICENSE). Bundled third-party software: see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-EzKobo is an independent project, not affiliated with or endorsed by Rakuten
+Yomochi is an independent project, not affiliated with or endorsed by Rakuten
 Kobo Inc. "Kobo" is a trademark of its owner.
