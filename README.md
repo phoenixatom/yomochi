@@ -13,10 +13,9 @@
 </p>
 
 > [!IMPORTANT]
-> This describes the next version, which isn't out yet. Yomochi used to be called
-> EzKobo, and the code and downloads here are still EzKobo 0.4.0. To use that, follow
-> [the 0.4.0 instructions](https://github.com/phoenixatom/yomochi/blob/v0.4.0/README.md).
-> The website installs the new version, which the 0.4.0 app can't connect to.
+> Yomochi used to be called EzKobo, and the files under Releases are still EzKobo
+> 0.4.0. Until the next release, install from the website or from source. The 0.4.0
+> app can't connect to the new version.
 
 ## What it does
 
