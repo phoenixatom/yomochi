@@ -1,6 +1,6 @@
 // Package mdns is a minimal mDNS / DNS-SD responder. It advertises the
 // _yomochi._tcp service so phones can find the Kobo without an address, and
-// answers A queries for <host>.local for browsers.
+// answers A queries for <host>.local and yomochi.local for browsers.
 package mdns
 
 import (
@@ -19,6 +19,9 @@ import (
 const (
 	svcType = "_yomochi._tcp.local"
 	svcEnum = "_services._dns-sd._udp.local"
+	// anyHost is a name every Kobo answers to, so a web page can reach one
+	// without knowing its own name, and ask it for the others (Browse).
+	anyHost = "yomochi.local"
 
 	tA    = 1
 	tPTR  = 12
@@ -182,6 +185,11 @@ func (s *Service) answer(qs []question, ip net.IP, mcast bool) (ans, extra []rec
 			// wait ~5 s for an AAAA answer before using the A record.
 			ans = append(ans, record{s.Host, tNSEC, mcast, ttl, nsecOnlyA(s.Host)})
 			extra = append(extra, a)
+		case strings.EqualFold(q.name, anyHost) && want(q, tA):
+			// Never "flush": other Kobos own this name too.
+			ans = append(ans, record{anyHost, tA, false, ttl, ip.To4()})
+		case strings.EqualFold(q.name, anyHost) && q.typ == tAAAA:
+			ans = append(ans, record{anyHost, tNSEC, false, ttl, nsecOnlyA(anyHost)})
 		case strings.EqualFold(q.name, svcEnum) && want(q, tPTR):
 			ans = append(ans, enum)
 		}

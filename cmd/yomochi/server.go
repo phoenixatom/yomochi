@@ -69,6 +69,7 @@ func serve(cfg config) error {
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 	mux.HandleFunc("GET /api/info", s.track(s.info))
+	mux.HandleFunc("GET /api/kobos", s.track(s.kobos))
 	// Everything below needs the PIN, if one is set.
 	mux.HandleFunc("GET /api/books", s.track(s.requirePIN(s.listBooks)))
 	mux.HandleFunc("PUT /api/books/{name}", s.track(s.requirePIN(s.putBook)))
@@ -85,7 +86,7 @@ func serve(cfg config) error {
 	mux.HandleFunc("PUT /api/pin", s.track(s.requirePIN(s.putPIN)))
 	mux.HandleFunc("DELETE /api/pin", s.track(s.requirePIN(s.deletePIN)))
 
-	srv := &http.Server{Handler: s.logRequests(mux), ReadHeaderTimeout: 30 * time.Second}
+	srv := &http.Server{Handler: s.logRequests(s.allowSite(mux)), ReadHeaderTimeout: 30 * time.Second}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()

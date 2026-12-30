@@ -44,6 +44,7 @@ type config struct {
 	stateDir   string
 	db         string
 	relay      string
+	site       string
 }
 
 func main() {
@@ -69,6 +70,7 @@ func main() {
 	fs.StringVar(&cfg.db, "db", "/mnt/onboard/.kobo/KoboReader.sqlite", "Kobo library database (read-only)")
 	fs.BoolVar(&cfg.demo, "demo", false, "development: report made-up battery, serial and 32 GB storage (for screenshots)")
 	fs.StringVar(&cfg.rescan, "rescan", "auto", "how to make Kobo import new books: auto (NickelDBus if installed) or off")
+	fs.StringVar(&cfg.site, "site", "https://yomochi.seastack.mv", "website allowed to find this Kobo and send it books from the browser (\"\" for none)")
 	fs.StringVar(&cfg.relay, "relay", "https://yomochi-relay.seastack.mv", "server holding books sent from anywhere (only used if turned on)")
 	fs.Parse(args)
 
