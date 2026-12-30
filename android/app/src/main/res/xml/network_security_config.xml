@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kobos on the local network speak plain HTTP, at addresses that can't be
+     listed here. LocalOnly in KoboClient.kt keeps HTTP to local addresses. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">seastack.mv</domain>
+    </domain-config>
+</network-security-config>

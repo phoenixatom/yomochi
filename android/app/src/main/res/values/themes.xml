@@ -1,0 +1,6 @@
+<resources>
+    <!-- Colours come from Compose; this is what's behind it while it starts. -->
+    <style name="Theme.Yomochi" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
