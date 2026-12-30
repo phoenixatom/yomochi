@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension URL {
+    static let privacyPolicy = URL(string: "https://yomochi.seastack.mv/privacy")!
+}
+
 /// Settings for one Kobo. They're stored on the Kobo, so they apply to
 /// books sent from the app, the Share sheet and the browser alike.
 struct SettingsView: View {
@@ -69,6 +73,9 @@ struct SettingsView: View {
                         Button("Add Another Kobo…") { addingKobo = true }
                     }
                     forgetSection
+                }
+                Section {
+                    Link("Privacy Policy", destination: .privacyPolicy)
                 }
             }
             .navigationTitle(name)

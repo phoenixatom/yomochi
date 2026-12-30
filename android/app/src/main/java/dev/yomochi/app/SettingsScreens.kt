@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -72,10 +73,13 @@ import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+const val PRIVACY_POLICY = "https://yomochi.seastack.mv/privacy"
+
 @Composable
 fun SettingsScreen(model: SettingsModel, openSources: () -> Unit, openAdd: () -> Unit, close: () -> Unit) {
     val kobo = model.kobo
     val scope = rememberCoroutineScope()
+    val links = LocalUriHandler.current
     var pinTitle by remember { mutableStateOf<String?>(null) }
     var isRemovingPIN by remember { mutableStateOf(false) }
     var isForgetting by remember { mutableStateOf(false) }
@@ -130,6 +134,7 @@ fun SettingsScreen(model: SettingsModel, openSources: () -> Unit, openAdd: () ->
             Section { ButtonCell("Add Another Kobo…", onClick = openAdd) }
             Section { ButtonCell("Forget This Kobo", destructive = true) { isForgetting = true } }
         }
+        Section { ButtonCell("Privacy Policy") { links.openUri(PRIVACY_POLICY) } }
     }
 
     pinTitle?.let {

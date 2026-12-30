@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     CODE_SIGN_STYLE: Automatic
     # Your Apple team ID, from the YOMOCHI_TEAM environment variable (`make app`
     # reads it from ios/Team.local). Leave unset to pick a team in Xcode.

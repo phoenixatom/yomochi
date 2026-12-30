@@ -446,6 +446,7 @@ private fun ColumnScope.Searching(model: HomeModel, open: (Any) -> Unit) {
         OutlinedButton({
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }) { Text("Open Settings") }
+        TextButton({ links.openUri(PRIVACY_POLICY) }, Modifier.padding(top = 6.dp)) { Text("Privacy Policy") }
         return
     }
     MascotMessage("Looking for Your Kobo", "Make sure it’s awake and on the same Wi‑Fi as this phone.", image = R.drawable.mascot_reading, size = 200.dp, bounce = true)
@@ -453,4 +454,5 @@ private fun ColumnScope.Searching(model: HomeModel, open: (Any) -> Unit) {
     Button({ links.openUri("https://yomochi.seastack.mv/install") }) { Text("Install Yomochi on a Kobo") }
     OutlinedButton({ open(AddRoute) }, Modifier.padding(top = 6.dp)) { Text("Add by Link Code…") }
     OutlinedButton(model::addSample, Modifier.padding(top = 6.dp)) { Text("Try a Sample Kobo") }
+    TextButton({ links.openUri(PRIVACY_POLICY) }, Modifier.padding(top = 6.dp)) { Text("Privacy Policy") }
 }

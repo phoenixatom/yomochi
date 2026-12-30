@@ -375,6 +375,7 @@ struct ContentView: View {
                     openURL(URL(string: UIApplication.openSettingsURLString)!)
                 }
                 .buttonStyle(.glass)
+                privacyLink
             }
         } else {
             VStack(spacing: 28) {
@@ -390,8 +391,13 @@ struct ContentView: View {
                         .buttonStyle(.glass)
                 }
                 .controlSize(.large)
+                privacyLink
             }
         }
+    }
+
+    private var privacyLink: some View {
+        Link("Privacy Policy", destination: .privacyPolicy).font(.footnote)
     }
 
     // MARK: Actions
