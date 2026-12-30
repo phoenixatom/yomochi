@@ -31,6 +31,8 @@ type Book struct {
 	ISBN         string `json:"isbn,omitempty"`
 	Description  string `json:"description,omitempty"`
 	ImageID      string `json:"-"`
+	// False for books in the Kobo account that aren't on this Kobo.
+	downloaded string
 }
 
 // Highlight is a highlight or note made while reading.
@@ -72,11 +74,12 @@ var bookColumns = []struct {
 	{"ISBN", func(b *Book) any { return &b.ISBN }},
 	{"Description", func(b *Book) any { return &b.Description }},
 	{"ImageId", func(b *Book) any { return &b.ImageID }},
+	{"IsDownloaded", func(b *Book) any { return &b.downloaded }},
 }
 
-// Books returns the books on the Kobo (not those only in the Kobo account).
-// With id set, only that book.
-func Books(dbPath, id string) ([]Book, error) {
+// readBooks reads every book in the library database, including those only in
+// the Kobo account.
+func readBooks(dbPath string) ([]Book, error) {
 	db, err := openDB(dbPath)
 	if err != nil {
 		return nil, err
@@ -116,17 +119,7 @@ func Books(dbPath, id string) ([]Book, error) {
 		return nil, fmt.Errorf("unexpected library database layout")
 	}
 	query := "SELECT " + strings.Join(exprs, ", ") + " FROM content WHERE ContentType = 6"
-	// The library also lists every book in the Kobo account, downloaded or
-	// not; only count and show the ones actually on the device.
-	if present["IsDownloaded"] {
-		query += " AND COALESCE(IsDownloaded, 'true') = 'true'"
-	}
-	var args []any
-	if id != "" {
-		query += " AND ContentID = ?"
-		args = append(args, id)
-	}
-	rows, err = db.Query(query, args...)
+	rows, err = db.Query(query)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +134,6 @@ func Books(dbPath, id string) ([]Book, error) {
 		if rows.Scan(dsts...) != nil {
 			continue
 		}
-		b.Description = plainText(b.Description)
 		b.Pages, b.Words = max(b.Pages, 0), max(b.Words, 0) // -1 means unknown
 		books = append(books, b)
 	}
@@ -149,6 +141,9 @@ func Books(dbPath, id string) ([]Book, error) {
 }
 
 var tags = regexp.MustCompile(`<[^>]*>`)
+
+// PlainDescription is the description without its HTML.
+func (b Book) PlainDescription() string { return plainText(b.Description) }
 
 // plainText turns a store description (HTML) into plain paragraphs.
 func plainText(s string) string {
@@ -252,10 +247,18 @@ func chapterSpans(db *sql.DB, bookID string) chapterMap {
 	return m
 }
 
+// CoverSize is one of the sizes Nickel keeps covers in.
+type CoverSize string
+
+const (
+	CoverLarge CoverSize = "N3_LIBRARY_FULL" // about 350 × 530
+	CoverSmall CoverSize = "N3_LIBRARY_GRID" // about 150 × 220
+)
+
 // CoverPath is where Nickel keeps a book's cover (a JPEG), under the user
 // storage root. The two folder levels come from a hash of the image ID; this
 // is the scheme Calibre's Kobo driver uses.
-func CoverPath(onboard, imageID string) string {
+func CoverPath(onboard, imageID string, size CoverSize) string {
 	var h uint32
 	for _, c := range []byte(imageID) {
 		h = (h << 4) + uint32(c)
@@ -263,5 +266,5 @@ func CoverPath(onboard, imageID string) string {
 		h &= 0x0fffffff
 	}
 	return filepath.Join(onboard, ".kobo-images", fmt.Sprint(h&0xff), fmt.Sprint((h&0xff00)>>8),
-		imageID+" - N3_LIBRARY_FULL.parsed")
+		imageID+" - "+string(size)+".parsed")
 }

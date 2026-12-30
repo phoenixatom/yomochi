@@ -69,7 +69,7 @@ func DefaultHost() string {
 	if s := ReadDevice().Serial; s != "" {
 		return "kobo-" + strings.ToLower(s)
 	}
-	return "ezkobo"
+	return "yomochi"
 }
 
 // Battery is the charge level.

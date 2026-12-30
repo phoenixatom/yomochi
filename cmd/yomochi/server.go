@@ -21,9 +21,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/phoenixatom/ezkobo/internal/book"
-	"github.com/phoenixatom/ezkobo/internal/kobo"
-	"github.com/phoenixatom/ezkobo/internal/mdns"
+	"github.com/phoenixatom/yomochi/internal/book"
+	"github.com/phoenixatom/yomochi/internal/kobo"
+	"github.com/phoenixatom/yomochi/internal/mdns"
 )
 
 //go:embed web/index.html
@@ -36,11 +36,17 @@ type server struct {
 	active   int
 	rescanMu sync.Mutex
 	pins     pinGuard
+	saveMu   sync.Mutex // one book at a time gets its final name
+	library  *kobo.Library
+	debugLog *log.Logger
+	remote   remoteState
 }
 
 func serve(cfg config) error {
 	// Both logs are size-capped; stderr goes nowhere when started by "start".
 	writers := []io.Writer{os.Stderr, &appendLog{path: cfg.logfile}}
+	// Reads are only logged to memory (/tmp): browsing shouldn't write to flash.
+	debugLog := log.New(io.MultiWriter(writers...), "", log.LstdFlags)
 	if cfg.onboardLog != "" {
 		writers = append(writers, &appendLog{path: cfg.onboardLog})
 	}
@@ -51,13 +57,14 @@ func serve(cfg config) error {
 	// forget the Kobo) and without touching the running copy's pid file.
 	ln, err := net.Listen("tcp", cfg.addr)
 	if err != nil {
-		log.Printf("ezkobo: not starting, %s is in use (already running?): %v", cfg.addr, err)
+		log.Printf("yomochi: not starting, %s is in use (already running?): %v", cfg.addr, err)
 		return nil
 	}
 	os.WriteFile(cfg.pidfile, []byte(strconv.Itoa(os.Getpid())), 0o644)
 	defer os.Remove(cfg.pidfile)
 
-	s := &server{cfg: cfg, lastSeen: time.Now()}
+	s := &server{cfg: cfg, lastSeen: time.Now(), library: kobo.NewLibrary(cfg.db), debugLog: debugLog,
+		remote: remoteState{check: make(chan struct{}, 1), failed: map[string]int{}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
@@ -72,10 +79,13 @@ func serve(cfg config) error {
 	mux.HandleFunc("GET /api/cover", s.track(s.requirePIN(s.cover)))
 	mux.HandleFunc("GET /api/settings", s.track(s.requirePIN(s.getSettings)))
 	mux.HandleFunc("PUT /api/settings", s.track(s.requirePIN(s.putSettings)))
+	mux.HandleFunc("GET /api/remote", s.track(s.requirePIN(s.getRemote)))
+	mux.HandleFunc("PUT /api/remote", s.track(s.requirePIN(s.putRemote)))
+	mux.HandleFunc("DELETE /api/remote", s.track(s.requirePIN(s.deleteRemote)))
 	mux.HandleFunc("PUT /api/pin", s.track(s.requirePIN(s.putPIN)))
 	mux.HandleFunc("DELETE /api/pin", s.track(s.requirePIN(s.deletePIN)))
 
-	srv := &http.Server{Handler: logRequests(mux), ReadHeaderTimeout: 30 * time.Second}
+	srv := &http.Server{Handler: s.logRequests(mux), ReadHeaderTimeout: 30 * time.Second}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
@@ -87,6 +97,7 @@ func serve(cfg config) error {
 	}
 	mdnsDone := make(chan struct{})
 	go func() { mdns.Run(ctx, svc); close(mdnsDone) }()
+	go s.collect(ctx)
 	if cfg.idle > 0 {
 		go s.idleWatch(ctx, cancel)
 	}
@@ -97,7 +108,7 @@ func serve(cfg config) error {
 		srv.Shutdown(sctx)
 	}()
 
-	log.Printf("ezkobo: started (pid %d) as %q, serving %s on %s, addresses %v",
+	log.Printf("yomochi: started (pid %d) as %q, serving %s on %s, addresses %v",
 		os.Getpid(), cfg.name, cfg.dir, cfg.addr, mdns.LocalIPv4s())
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
@@ -106,15 +117,19 @@ func serve(cfg config) error {
 	case <-mdnsDone:
 	case <-time.After(4 * time.Second):
 	}
-	log.Printf("ezkobo: stopped")
+	log.Printf("yomochi: stopped")
 	return nil
 }
 
 // logRequests logs each API request (not health checks) for debugging.
-func logRequests(h http.Handler) http.Handler {
+func (s *server) logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/ping" {
-			log.Printf("ezkobo: %s %s from %s", r.Method, r.URL.Path, r.RemoteAddr)
+			l := log.Default()
+			if r.Method == http.MethodGet {
+				l = s.debugLog
+			}
+			l.Printf("yomochi: %s %s from %s", r.Method, r.URL.Path, r.RemoteAddr)
 		}
 		h.ServeHTTP(w, r)
 	})
@@ -171,7 +186,7 @@ func (s *server) idleWatch(ctx context.Context, stop context.CancelFunc) {
 			idle := s.active == 0 && time.Since(s.lastSeen) > s.cfg.idle
 			s.mu.Unlock()
 			if idle {
-				log.Printf("ezkobo: idle for %s, shutting down", s.cfg.idle)
+				log.Printf("yomochi: idle for %s, shutting down", s.cfg.idle)
 				stop()
 				return
 			}
@@ -199,6 +214,7 @@ type bookFile struct {
 	// Nickel's ContentID, for /api/book and /api/cover.
 	ID       string `json:"id"`
 	Progress int    `json:"progress,omitempty"`
+	Cover    bool   `json:"cover,omitempty"` // a cover image is available at /api/cover
 }
 
 func (s *server) listBooks(w http.ResponseWriter, r *http.Request) {
@@ -210,11 +226,12 @@ func (s *server) listBooks(w http.ResponseWriter, r *http.Request) {
 	for i := range books {
 		books[i].ID = "file://" + strings.TrimSuffix(s.libraryRoot(), "/") + "/" + books[i].Name
 	}
-	if lib := kobo.Library(s.cfg.db, s.libraryRoot()); lib != nil {
+	if lib := s.library.Files(s.libraryRoot()); lib != nil {
 		for i := range books {
 			e, ok := lib[books[i].Name]
 			books[i].InLibrary = &ok
 			books[i].Title, books[i].Author, books[i].Progress = e.Title, e.Author, e.Progress
+			books[i].Cover = s.hasCover(e)
 		}
 	}
 	sort.Slice(books, func(i, j int) bool { return books[i].MTime > books[j].MTime })
@@ -223,7 +240,7 @@ func (s *server) listBooks(w http.ResponseWriter, r *http.Request) {
 }
 
 // libraryRoot is where books are listed from: the whole user storage, so
-// books not sent by EzKobo show up too. Falls back to the upload folder
+// books not sent by Yomochi show up too. Falls back to the upload folder
 // when running off-device.
 func (s *server) libraryRoot() string {
 	if _, err := os.Stat(s.cfg.library); err == nil {
@@ -325,7 +342,7 @@ func (s *server) putBook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	os.MkdirAll(s.cfg.dir, 0o755)
-	tmp, err := os.CreateTemp(s.cfg.dir, ".ezkobo-*.part")
+	tmp, err := os.CreateTemp(s.cfg.dir, ".yomochi-*.part")
 	if err != nil {
 		httpError(w, err, http.StatusInternalServerError)
 		return
@@ -334,9 +351,6 @@ func (s *server) putBook(w http.ResponseWriter, r *http.Request) {
 
 	// FAT32 can't hold files of 4 GiB or more.
 	n, err := io.Copy(tmp, http.MaxBytesReader(w, r.Body, 4<<30-1))
-	if err == nil {
-		err = tmp.Sync()
-	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -345,21 +359,62 @@ func (s *server) putBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fix metadata, convert to KEPUB and rename, per this Kobo's settings.
-	res := book.Process(r.Context(), s.loadSettings(), tmp.Name(), name)
-	dst := filepath.Join(s.cfg.dir, res.Name)
-	if _, err := os.Stat(dst); err == nil {
-		writeJSON(w, map[string]any{"name": res.Name, "skipped": true})
-		return
-	}
-	os.Chmod(tmp.Name(), 0o644)
-	if err := os.Rename(tmp.Name(), dst); err != nil {
+	res, err := s.receive(r.Context(), tmp.Name(), name)
+	if err != nil {
 		httpError(w, err, http.StatusInternalServerError)
 		return
 	}
-	log.Printf("ezkobo: received %s as %s (%d bytes, kepub=%v, metadata=%q)", name, res.Name, n, res.Converted, res.Metadata)
-	toast("Received " + res.Name)
+	if res.skipped {
+		writeJSON(w, map[string]any{"name": res.Name, "skipped": true})
+		return
+	}
 	writeJSON(w, map[string]any{"name": res.Name, "size": n, "converted": res.Converted, "metadata": res.Metadata})
+}
+
+type received struct {
+	book.Result
+	skipped bool // a book with that name is already there
+}
+
+// receive turns a file that just arrived into a book in the books folder: it
+// fixes metadata, converts to KEPUB and renames, per this Kobo's settings.
+func (s *server) receive(ctx context.Context, tmp, name string) (received, error) {
+	name, err := book.CleanName(name)
+	if err != nil {
+		return received{}, err
+	}
+	res := received{Result: book.Process(ctx, s.loadSettings(), tmp, name)}
+	// Flush what's kept, which may be a rewritten copy of what was sent, so a
+	// Kobo that loses power doesn't end up with a truncated book.
+	if err := syncFile(tmp); err != nil {
+		return res, err
+	}
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	dst := filepath.Join(s.cfg.dir, res.Name)
+	if fileExists(dst) {
+		res.skipped = true
+		return res, nil
+	}
+	os.Chmod(tmp, 0o644)
+	if err := os.Rename(tmp, dst); err != nil {
+		return res, err
+	}
+	log.Printf("yomochi: received %s as %s (kepub=%v, metadata=%q)", name, res.Name, res.Converted, res.Metadata)
+	toast("Received " + res.Name)
+	return res, nil
+}
+
+func syncFile(name string) error {
+	f, err := os.OpenFile(name, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	err = f.Sync()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func (s *server) deleteBook(w http.ResponseWriter, r *http.Request) {
@@ -377,7 +432,7 @@ func (s *server) deleteBook(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err, http.StatusInternalServerError)
 		return
 	}
-	log.Printf("ezkobo: deleted %s", rel)
+	log.Printf("yomochi: deleted %s", rel)
 	writeJSON(w, map[string]any{"deleted": rel})
 }
 
@@ -399,14 +454,20 @@ func cleanRelPath(p string) (string, error) {
 	return p, nil
 }
 
-func (s *server) rescan(w http.ResponseWriter, r *http.Request) {
+// importBooks makes the Kobo add new books to its library.
+func (s *server) importBooks() (method string, done bool, err error) {
 	s.rescanMu.Lock()
 	defer s.rescanMu.Unlock()
-	method, err := rescanLibrary(s.cfg.rescan)
+	method, done, err = rescanLibrary(s.cfg.rescan)
 	if err != nil {
-		log.Printf("ezkobo: rescan: %v", err)
+		log.Printf("yomochi: rescan: %v", err)
 	}
-	writeJSON(w, map[string]any{"method": method, "ok": err == nil})
+	return method, done, err
+}
+
+func (s *server) rescan(w http.ResponseWriter, r *http.Request) {
+	method, done, err := s.importBooks()
+	writeJSON(w, map[string]any{"method": method, "ok": err == nil, "done": done})
 }
 
 func listenPort(addr string) int {

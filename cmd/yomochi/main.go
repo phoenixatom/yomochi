@@ -1,13 +1,13 @@
-// ezkobo is a tiny agent that runs on a Kobo e-reader and lets you send
-// books to it from your phone over Wi-Fi: the EzKobo iPhone app finds it via
+// yomochi is a tiny agent that runs on a Kobo e-reader and lets you send
+// books to it from your phone over Wi-Fi: the Yomochi iPhone app finds it via
 // Bonjour (or use a browser). No internet, no cloud, no USB cable.
 //
 // Usage:
 //
-//	ezkobo start   # start the server in the background and print the URL
-//	ezkobo status  # print the URL if running
-//	ezkobo stop    # stop the background server
-//	ezkobo serve   # run the server in the foreground
+//	yomochi start   # start the server in the background and print the URL
+//	yomochi status  # print the URL if running
+//	yomochi stop    # stop the background server
+//	yomochi serve   # run the server in the foreground
 package main
 
 import (
@@ -23,8 +23,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/phoenixatom/ezkobo/internal/kobo"
-	"github.com/phoenixatom/ezkobo/internal/mdns"
+	"github.com/phoenixatom/yomochi/internal/kobo"
+	"github.com/phoenixatom/yomochi/internal/mdns"
 )
 
 type config struct {
@@ -43,6 +43,7 @@ type config struct {
 	demo       bool // made-up device details, for screenshots
 	stateDir   string
 	db         string
+	relay      string
 }
 
 func main() {
@@ -52,7 +53,7 @@ func main() {
 	}
 
 	var cfg config
-	fs := flag.NewFlagSet("ezkobo", flag.ExitOnError)
+	fs := flag.NewFlagSet("yomochi", flag.ExitOnError)
 	fs.StringVar(&cfg.addr, "addr", ":80", "listen address")
 	fs.StringVar(&cfg.dir, "dir", "/mnt/onboard/Books", "folder where received books are saved")
 	fs.StringVar(&cfg.library, "library", "/mnt/onboard", "folder whose books are listed (falls back to -dir if missing)")
@@ -60,14 +61,15 @@ func main() {
 	fs.StringVar(&cfg.name, "name", kobo.Name(), "name shown in the phone app")
 	fs.StringVar(&cfg.model, "model", kobo.ReadDevice().Model, "Kobo model shown in the phone app")
 	fs.DurationVar(&cfg.idle, "idle", 0, "stop after this long without requests (0 = never)")
-	fs.StringVar(&cfg.pidfile, "pidfile", "/tmp/ezkobo.pid", "pid file")
+	fs.StringVar(&cfg.pidfile, "pidfile", "/tmp/yomochi.pid", "pid file")
 	// Not on /mnt/onboard: an open file there would block USB mass storage.
-	fs.StringVar(&cfg.logfile, "log", "/tmp/ezkobo.log", "log file")
-	fs.StringVar(&cfg.onboardLog, "onboard-log", "/mnt/onboard/.adds/ezkobo/ezkobo.log", "log copy readable over USB (\"\" to disable)")
-	fs.StringVar(&cfg.stateDir, "state", "/mnt/onboard/.adds/ezkobo", "folder for settings and the PIN")
+	fs.StringVar(&cfg.logfile, "log", "/tmp/yomochi.log", "log file")
+	fs.StringVar(&cfg.onboardLog, "onboard-log", "/mnt/onboard/.adds/yomochi/yomochi.log", "log copy readable over USB (\"\" to disable)")
+	fs.StringVar(&cfg.stateDir, "state", "/mnt/onboard/.adds/yomochi", "folder for settings and the PIN")
 	fs.StringVar(&cfg.db, "db", "/mnt/onboard/.kobo/KoboReader.sqlite", "Kobo library database (read-only)")
 	fs.BoolVar(&cfg.demo, "demo", false, "development: report made-up battery, serial and 32 GB storage (for screenshots)")
 	fs.StringVar(&cfg.rescan, "rescan", "auto", "how to make Kobo import new books: auto (NickelDBus if installed) or off")
+	fs.StringVar(&cfg.relay, "relay", "https://yomochi-relay.seastack.mv", "server holding books sent from anywhere (only used if turned on)")
 	fs.Parse(args)
 
 	var err error
@@ -82,16 +84,23 @@ func main() {
 		err = status(cfg, 0)
 	case "pin":
 		err = pinCommand(cfg, fs.Args())
+	case "remote":
+		var msg string
+		if msg, err = remoteCommand(cfg, fs.Args()); err == nil {
+			fmt.Println(msg)
+		}
+	case "collect": // look for books sent from anywhere now
+		err = signalAgent(cfg, syscall.SIGUSR1)
 	default:
 		err = fmt.Errorf("unknown command %q (use start, stop, status or serve)", cmd)
 	}
 	if err != nil {
-		fmt.Println("EzKobo:", err)
+		fmt.Println("Yomochi:", err)
 		os.Exit(1)
 	}
 }
 
-// start launches "ezkobo serve" detached from the caller (NickelMenu), then
+// start launches "yomochi serve" detached from the caller (NickelMenu), then
 // waits for WiFi and prints where to connect.
 func start(cfg config, args []string) error {
 	if !running(cfg) {
@@ -115,10 +124,25 @@ func start(cfg config, args []string) error {
 	return status(cfg, 0)
 }
 
+func signalAgent(cfg config, sig syscall.Signal) error {
+	if !running(cfg) {
+		return errors.New("not running")
+	}
+	b, err := os.ReadFile(cfg.pidfile)
+	if err != nil {
+		return err
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		return err
+	}
+	return syscall.Kill(pid, sig)
+}
+
 func stop(cfg config) error {
 	b, err := os.ReadFile(cfg.pidfile)
 	if err != nil {
-		fmt.Println("EzKobo is not running.")
+		fmt.Println("Yomochi is not running.")
 		return nil
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
@@ -126,7 +150,7 @@ func stop(cfg config) error {
 		p.Signal(syscall.SIGTERM)
 	}
 	os.Remove(cfg.pidfile)
-	fmt.Println("EzKobo stopped.")
+	fmt.Println("Yomochi stopped.")
 	return nil
 }
 
@@ -152,17 +176,17 @@ func status(cfg config, wait time.Duration) error {
 	if _, p, err := net.SplitHostPort(cfg.addr); err == nil && p != "80" {
 		port = ":" + p
 	}
-	fmt.Printf("EzKobo is running as \"%s\".\n", cfg.name)
+	fmt.Printf("Yomochi is running as \"%s\".\n", cfg.name)
 	if pin := readPIN(cfg.stateDir); pin != "" {
 		fmt.Printf("PIN: %s\n", pin)
 	}
 	fmt.Println()
 	if len(ips) == 0 {
-		fmt.Println("WiFi is off. Turn it on and the EzKobo")
+		fmt.Println("WiFi is off. Turn it on and the Yomochi")
 		fmt.Println("app on your phone will find this Kobo.")
 		return nil
 	}
-	fmt.Println("Open the EzKobo app on your phone, or a browser at:")
+	fmt.Println("Open the Yomochi app on your phone, or a browser at:")
 	for _, ip := range ips {
 		fmt.Printf("  http://%s%s\n", ip, port)
 	}
@@ -187,7 +211,7 @@ func running(cfg config) bool {
 	}
 	// Guard against a stale pid file whose pid now belongs to something else.
 	if cmd, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); err == nil {
-		return strings.Contains(string(cmd), "ezkobo")
+		return strings.Contains(string(cmd), "yomochi")
 	}
 	return true // no /proc (macOS): trust the signal check
 }
@@ -200,13 +224,13 @@ func pinCommand(cfg config, args []string) error {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		fmt.Println("EzKobo PIN removed. Phones can connect without one.")
+		fmt.Println("Yomochi PIN removed. Phones can connect without one.")
 		return nil
 	}
 	if pin := readPIN(cfg.stateDir); pin != "" {
-		fmt.Println("EzKobo PIN:", pin)
+		fmt.Println("Yomochi PIN:", pin)
 	} else {
-		fmt.Println("No EzKobo PIN is set. You can set one in the app.")
+		fmt.Println("No Yomochi PIN is set. You can set one in the app.")
 	}
 	return nil
 }

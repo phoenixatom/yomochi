@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/phoenixatom/ezkobo/internal/kobo"
+	"github.com/phoenixatom/yomochi/internal/kobo"
 )
 
 // readingBook is a library book as the API shows it.
@@ -18,12 +18,7 @@ type readingBook struct {
 }
 
 func (s *server) present(b kobo.Book) readingBook {
-	rb := readingBook{Book: b}
-	if b.ImageID != "" {
-		if _, err := os.Stat(kobo.CoverPath(s.libraryRoot(), b.ImageID)); err == nil {
-			rb.Cover = true
-		}
-	}
+	rb := readingBook{Book: b, Cover: s.hasCover(b)}
 	if rel, ok := strings.CutPrefix(b.ID, "file://"+strings.TrimSuffix(s.libraryRoot(), "/")+"/"); ok {
 		rb.File = rel
 	}
@@ -35,10 +30,22 @@ func (s *server) present(b kobo.Book) readingBook {
 	return rb
 }
 
+func (s *server) hasCover(b kobo.Book) bool {
+	if b.ImageID == "" {
+		return false
+	}
+	return fileExists(kobo.CoverPath(s.libraryRoot(), b.ImageID, kobo.CoverLarge))
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 // reading reports what's being read now (minus books hidden in the app),
 // recently finished books, and totals for the whole library.
 func (s *server) reading(w http.ResponseWriter, r *http.Request) {
-	books, err := kobo.Books(s.cfg.db, "")
+	books, err := s.library.Books()
 	if err != nil {
 		httpError(w, errors.New("the Kobo's library isn't available right now"), http.StatusServiceUnavailable)
 		return
@@ -102,25 +109,32 @@ func orEmpty[T any](s []T) []T {
 // bookDetails returns one book, with its description, highlights and notes.
 func (s *server) bookDetails(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
-	books, err := kobo.Books(s.cfg.db, id)
-	if err != nil || id == "" || len(books) == 0 {
+	b, ok := s.library.Book(id)
+	if !ok {
 		httpError(w, errors.New("no such book in the Kobo's library"), http.StatusNotFound)
 		return
 	}
-	rb := s.present(books[0])
-	rb.Description = books[0].Description
-	hs, _ := kobo.Highlights(s.cfg.db, id)
+	rb := s.present(b)
+	rb.Description = b.PlainDescription()
+	hs, _ := s.library.Highlights(id)
 	writeJSON(w, map[string]any{"book": rb, "highlights": orEmpty(hs)})
 }
 
-// cover serves a book's cover image from the Kobo's own image cache.
+// cover serves a book's cover image from the Kobo's own image cache. With
+// size=small, a thumbnail about a quarter of the bytes, for lists.
 func (s *server) cover(w http.ResponseWriter, r *http.Request) {
-	books, err := kobo.Books(s.cfg.db, r.URL.Query().Get("id"))
-	if err != nil || len(books) == 0 || books[0].ImageID == "" {
+	b, ok := s.library.Book(r.URL.Query().Get("id"))
+	if !ok || b.ImageID == "" {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	http.ServeFile(w, r, kobo.CoverPath(s.libraryRoot(), books[0].ImageID))
+	file := kobo.CoverPath(s.libraryRoot(), b.ImageID, kobo.CoverLarge)
+	if r.URL.Query().Get("size") == "small" {
+		if small := kobo.CoverPath(s.libraryRoot(), b.ImageID, kobo.CoverSmall); fileExists(small) {
+			file = small
+		}
+	}
+	http.ServeFile(w, r, file)
 }

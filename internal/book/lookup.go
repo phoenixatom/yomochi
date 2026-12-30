@@ -78,7 +78,7 @@ type bookInfo struct {
 
 var httpClient = &http.Client{Timeout: 12 * time.Second}
 
-const userAgent = "EzKobo (+https://github.com/phoenixatom/ezkobo)"
+const userAgent = "Yomochi (+https://github.com/phoenixatom/yomochi)"
 
 // lookupBook asks each enabled provider in the user's order and returns the
 // first good match.

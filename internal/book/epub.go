@@ -111,14 +111,14 @@ func writeEPUBMeta(file string, m *epubMeta) error {
 	if m.Cover != nil && !m.HasCover {
 		if manifest := doc.FindElement("//manifest"); manifest != nil {
 			item := manifest.CreateElement("item")
-			item.CreateAttr("id", "ezkobo-cover")
-			item.CreateAttr("href", "ezkobo-cover.jpg")
+			item.CreateAttr("id", "yomochi-cover")
+			item.CreateAttr("href", "yomochi-cover.jpg")
 			item.CreateAttr("media-type", "image/jpeg")
 			item.CreateAttr("properties", "cover-image") // EPUB 3
 			meta := md.CreateElement("meta")             // EPUB 2
 			meta.CreateAttr("name", "cover")
-			meta.CreateAttr("content", "ezkobo-cover")
-			coverPath = path.Join(path.Dir(opfPath), "ezkobo-cover.jpg")
+			meta.CreateAttr("content", "yomochi-cover")
+			coverPath = path.Join(path.Dir(opfPath), "yomochi-cover.jpg")
 		}
 	}
 	doc.Indent(2)
@@ -127,7 +127,7 @@ func writeEPUBMeta(file string, m *epubMeta) error {
 		return err
 	}
 
-	out, err := os.CreateTemp(filepath.Dir(file), ".ezkobo-*.part")
+	out, err := os.CreateTemp(filepath.Dir(file), ".yomochi-*.part")
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func convertKepub(ctx context.Context, file string) error {
 		return err
 	}
 	defer zr.Close()
-	out, err := os.CreateTemp(filepath.Dir(file), ".ezkobo-*.part")
+	out, err := os.CreateTemp(filepath.Dir(file), ".yomochi-*.part")
 	if err != nil {
 		return err
 	}

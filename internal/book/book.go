@@ -24,7 +24,7 @@ type Options struct {
 	CleanNames bool `json:"cleanNames"`
 	// Where to look up details, in order. Each can be switched off.
 	Providers []Provider `json:"providers"`
-	// Name shown in the app, e.g. "Atom's Libra". Empty means automatic.
+	// Name shown in the app, e.g. "Sam's Libra". Empty means automatic.
 	Name string `json:"name,omitempty"`
 	// Books (library IDs) hidden from the app's reading lists.
 	Hidden []string `json:"hidden,omitempty"`
@@ -87,14 +87,14 @@ func Process(ctx context.Context, st Options, tmp, name string) Result {
 
 	meta, err := readEPUBMeta(tmp)
 	if err != nil {
-		log.Printf("ezkobo: %s: reading metadata: %v", name, err)
+		log.Printf("yomochi: %s: reading metadata: %v", name, err)
 		return res
 	}
 
 	if st.Metadata || st.CleanNames {
 		if fixed, source := fixMetadata(ctx, meta, name, st); fixed != nil {
 			if err := writeEPUBMeta(tmp, fixed); err != nil {
-				log.Printf("ezkobo: %s: writing metadata: %v", name, err)
+				log.Printf("yomochi: %s: writing metadata: %v", name, err)
 			} else {
 				meta, res.Metadata = fixed, source
 			}
@@ -103,7 +103,7 @@ func Process(ctx context.Context, st Options, tmp, name string) Result {
 
 	if st.Kepub && !isKepub {
 		if err := convertKepub(ctx, tmp); err != nil {
-			log.Printf("ezkobo: %s: KEPUB conversion failed, keeping EPUB: %v", name, err)
+			log.Printf("yomochi: %s: KEPUB conversion failed, keeping EPUB: %v", name, err)
 		} else {
 			res.Converted, isKepub = true, true
 		}

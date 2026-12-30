@@ -1,9 +1,9 @@
 #!/bin/sh
-# Install EzKobo on every Kobo plugged into this Mac: back it up, copy
+# Install Yomochi on every Kobo plugged into this Mac: back it up, copy
 # KoboRoot.tgz into its .kobo folder, and eject it. The Kobo installs
-# EzKobo when it restarts. NickelDBus comes along so new books are imported
-# automatically, and Kobos without NickelMenu get it too (EzKobo's menu
-# items). Neither supports firmware 5.x yet; there EzKobo is installed alone.
+# Yomochi when it restarts. NickelDBus comes along so new books are imported
+# automatically, and Kobos without NickelMenu get it too (Yomochi's menu
+# items). Neither supports firmware 5.x yet; there Yomochi is installed alone.
 #
 # Usage: scripts/install-kobo.sh [--no-backup] [--no-eject] [kobo-drive ...]
 
@@ -12,7 +12,7 @@ set -eu
 cd "$(dirname "$0")/.."
 PKG=dist/KoboRoot.tgz
 PKG_NM=dist/KoboRoot-with-NickelMenu.tgz
-PKG_ALONE=build/KoboRoot-ezkobo-only.tgz
+PKG_ALONE=build/KoboRoot-yomochi-only.tgz
 backup=1
 eject=1
 
@@ -45,7 +45,7 @@ install_on() {
 	pending="$drive/.kobo/KoboRoot.tgz"
 	if [ -f "$pending" ]; then
 		if cmp -s "$pending" "$PKG" || cmp -s "$pending" "$PKG_NM" || cmp -s "$pending" "$PKG_ALONE"; then
-			echo "  EzKobo is already copied and waiting to install. Eject and restart the Kobo."
+			echo "  Yomochi is already copied and waiting to install. Eject and restart the Kobo."
 			return 0
 		fi
 		echo "  Stopped: $pending is already there — another update is waiting to install." >&2
@@ -53,12 +53,12 @@ install_on() {
 		return 1
 	fi
 
-	# NickelMenu installs .adds/nm/doc; EzKobo's own .adds/nm/ezkobo doesn't count.
+	# NickelMenu installs .adds/nm/doc; Yomochi's own .adds/nm/yomochi doesn't count.
 	firmware=$(head -n 1 "$drive/.kobo/version" | cut -d, -f3)
 	pkg=$PKG
 	if [ "${firmware%%.*}" -ge 5 ] 2>/dev/null; then
 		echo "  Firmware $firmware: NickelMenu and NickelDBus don't support 5.x yet." >&2
-		echo "  Installing EzKobo alone: books arrive, but importing them needs a USB connection." >&2
+		echo "  Installing Yomochi alone: books arrive, but importing them needs a USB connection." >&2
 		pkg=$PKG_ALONE
 	elif [ -f "$drive/.adds/nm/doc" ]; then
 		echo "  NickelMenu found. Adding NickelDBus so new books are imported automatically."
@@ -66,9 +66,9 @@ install_on() {
 		echo "  Installing NickelMenu and NickelDBus too, so new books are imported automatically."
 		pkg=$PKG_NM
 	fi
-	if [ -e "$drive/ezkobo-uninstall" ]; then
-		echo "  Removing a leftover ezkobo-uninstall marker."
-		rm -rf "$drive/ezkobo-uninstall"
+	if [ -e "$drive/yomochi-uninstall" ]; then
+		echo "  Removing a leftover yomochi-uninstall marker."
+		rm -rf "$drive/yomochi-uninstall"
 	fi
 
 	if [ "$backup" = 1 ]; then
@@ -82,7 +82,7 @@ install_on() {
 
 	if [ "$eject" = 1 ]; then
 		if diskutil eject "$drive" >/dev/null 2>&1; then
-			echo "  Ejected. Unplug the Kobo; it installs EzKobo and restarts."
+			echo "  Ejected. Unplug the Kobo; it installs Yomochi and restarts."
 		else
 			echo "  Couldn't eject automatically. Eject it in Finder, then unplug it." >&2
 		fi

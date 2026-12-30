@@ -1,0 +1,9 @@
+# Yomochi — optional NickelMenu entries (https://pgaskin.net/NickelMenu/)
+# Yomochi starts by itself; these are only for checking on it.
+
+menu_item :main :Yomochi status :cmd_output :9500 :/usr/local/yomochi/yomochi start
+menu_item :main :Import new books :nickel_misc :rescan_books
+menu_item :main :Get sent books :nickel_wifi :autoconnect
+  chain_success :cmd_spawn :quiet:/usr/local/yomochi/yomochi collect
+menu_item :main :Yomochi link code :cmd_output :3000 :/usr/local/yomochi/yomochi remote
+menu_item :main :Yomochi remove PIN :cmd_output :3000 :/usr/local/yomochi/yomochi pin off

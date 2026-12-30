@@ -1,5 +1,5 @@
 // Package mdns is a minimal mDNS / DNS-SD responder. It advertises the
-// _ezkobo._tcp service so phones can find the Kobo without an address, and
+// _yomochi._tcp service so phones can find the Kobo without an address, and
 // answers A queries for <host>.local for browsers.
 package mdns
 
@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	svcType = "_ezkobo._tcp.local"
+	svcType = "_yomochi._tcp.local"
 	svcEnum = "_services._dns-sd._udp.local"
 
 	tA    = 1
@@ -48,11 +48,11 @@ func Run(ctx context.Context, svc *Service) {
 		// A session ends when our IP changes (WiFi reconnect) so we rejoin
 		// the multicast group and re-announce on the new network.
 		if err := mdnsSession(ctx, svc); err != nil {
-			log.Printf("ezkobo: mdns: %v", err)
+			log.Printf("yomochi: mdns: %v", err)
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(time.Second): // soon, so phones see a waking Kobo quickly
 		}
 	}
 }
@@ -75,7 +75,7 @@ func mdnsSession(ctx context.Context, svc *Service) error {
 	}
 	announce(120)
 	time.AfterFunc(time.Second, func() { announce(120) })
-	log.Printf("ezkobo: advertising %q on %s", svc.Instance, ip)
+	log.Printf("yomochi: advertising %q on %s", svc.Instance, ip)
 
 	buf := make([]byte, 9000)
 	end := time.Now().Add(15 * time.Minute)

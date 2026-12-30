@@ -8,7 +8,7 @@ import (
 
 func TestCoverPath(t *testing.T) {
 	// A real cover location from a Clara Colour's .kobo-images folder.
-	got := CoverPath("/mnt/onboard", "707b8766-e875-4b19-88b6-b2bbf4bfb75e")
+	got := CoverPath("/mnt/onboard", "707b8766-e875-4b19-88b6-b2bbf4bfb75e", CoverLarge)
 	want := "/mnt/onboard/.kobo-images/149/203/707b8766-e875-4b19-88b6-b2bbf4bfb75e - N3_LIBRARY_FULL.parsed"
 	if got != want {
 		t.Fatalf("CoverPath = %q, want %q", got, want)
@@ -54,7 +54,8 @@ func TestBooksAndHighlights(t *testing.T) {
 	}
 	db.Close()
 
-	books, err := Books(dbPath, "")
+	lib := NewLibrary(dbPath)
+	books, err := lib.Books()
 	if err != nil || len(books) != 2 {
 		t.Fatalf("Books = %+v, %v", books, err)
 	}
@@ -62,11 +63,14 @@ func TestBooksAndHighlights(t *testing.T) {
 	if e.Title != "Emma" || e.Status != 1 || e.Progress != 42 || e.SecondsLeft != 5400 || e.ImageID != "img1" {
 		t.Fatalf("Emma = %+v", e)
 	}
-	if e.Description != "A novel & a comedy.\n\nSecond." {
+	if e.PlainDescription() != "A novel & a comedy.\n\nSecond." {
 		t.Fatalf("description = %q", e.Description)
 	}
-	one, _ := Books(dbPath, "store-uuid")
-	if len(one) != 1 || one[0].Series != "Austen" || one[0].SeriesNumber != "6" {
+	if _, ok := lib.Book("cloud-uuid"); ok {
+		t.Fatal("found a book that isn't on the device")
+	}
+	one, ok := lib.Book("store-uuid")
+	if !ok || one.Series != "Austen" || one.SeriesNumber != "6" {
 		t.Fatalf("Persuasion = %+v", one)
 	}
 

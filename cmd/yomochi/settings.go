@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/phoenixatom/ezkobo/internal/book"
+	"github.com/phoenixatom/yomochi/internal/book"
 )
 
 // Settings are stored on the Kobo itself, so every client (app, Share sheet,
@@ -86,7 +86,7 @@ func (g *pinGuard) check(want, got string) (ok bool, wait time.Duration) {
 }
 
 // requirePIN protects a handler when a PIN is set. Clients send it in the
-// X-EzKobo-PIN header, or as a "pin" query parameter (for cover images).
+// X-Yomochi-PIN header, or as a "pin" query parameter (for cover images).
 func (s *server) requirePIN(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pin := readPIN(s.cfg.stateDir)
@@ -94,7 +94,7 @@ func (s *server) requirePIN(h http.HandlerFunc) http.HandlerFunc {
 			h(w, r)
 			return
 		}
-		got := r.Header.Get("X-EzKobo-PIN")
+		got := r.Header.Get("X-Yomochi-PIN")
 		if got == "" {
 			got = r.URL.Query().Get("pin") // <img> tags can't send headers
 		}

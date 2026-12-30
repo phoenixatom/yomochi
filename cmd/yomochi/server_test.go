@@ -11,7 +11,7 @@ import (
 )
 
 func TestAppendLogRotates(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sub", "ezkobo.log")
+	path := filepath.Join(t.TempDir(), "sub", "yomochi.log")
 	l := &appendLog{path: path}
 	line := []byte(strings.Repeat("x", 1023) + "\n")
 	for i := 0; i < 1000; i++ { // ~1 MB written in total
@@ -34,7 +34,7 @@ func TestAllBooksAndDeletePaths(t *testing.T) {
 	root := t.TempDir()
 	for _, f := range []string{
 		"Moby Dick.kepub.epub",                 // top level, like an existing library
-		"Books/Emma.epub",                      // sent by EzKobo
+		"Books/Emma.epub",                      // sent by Yomochi
 		"Comics/Little Nemo/Little Nemo 1.cbz", // nested
 		".kobo/KoboReader.sqlite",              // hidden: skipped
 		".adds/koreader/manual.pdf",            // hidden: skipped
@@ -82,7 +82,7 @@ func TestPIN(t *testing.T) {
 	call := func(pin string) int {
 		r := httptest.NewRequest("GET", "/api/books", nil)
 		if pin != "" {
-			r.Header.Set("X-EzKobo-PIN", pin)
+			r.Header.Set("X-Yomochi-PIN", pin)
 		}
 		w := httptest.NewRecorder()
 		h(w, r)

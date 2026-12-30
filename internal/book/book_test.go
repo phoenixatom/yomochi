@@ -116,10 +116,10 @@ func TestProviderOrder(t *testing.T) {
 	}
 }
 
-// Live lookup against Google Books / Open Library. Run with EZKOBO_LIVE=1.
+// Live lookup against Google Books / Open Library. Run with YOMOCHI_LIVE=1.
 func TestLiveMetadataLookup(t *testing.T) {
-	if os.Getenv("EZKOBO_LIVE") == "" {
-		t.Skip("set EZKOBO_LIVE=1 to call Google Books / Open Library")
+	if os.Getenv("YOMOCHI_LIVE") == "" {
+		t.Skip("set YOMOCHI_LIVE=1 to call Google Books / Open Library")
 	}
 	dir := t.TempDir()
 	tmp := filepath.Join(dir, "upload.part")

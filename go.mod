@@ -1,4 +1,4 @@
-module github.com/phoenixatom/ezkobo
+module github.com/phoenixatom/yomochi
 
 go 1.26.1
 
