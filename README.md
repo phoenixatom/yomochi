@@ -49,7 +49,7 @@
 Share an EPUB, PDF or comic from Files, Safari, Mail or any other app, choose
 **Yomochi**, and tap the Kobo to send it to. The one you used last is listed first.
 
-<p align="center"><img src="docs/share-sheet.png" width="360" alt="The Yomochi share sheet listing three Kobos with battery, free space and book count"></p>
+<p align="center"><img src="docs/share-kobos.png" width="360" alt="The Yomochi share sheet listing three Kobos with battery, free space and book count"></p>
 
 ## How it works
 
