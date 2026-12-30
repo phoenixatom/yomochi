@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFF4D6"/><stop offset="1" stop-color="#FFDD95"/></linearGradient><clipPath id="c"><rect width="1024" height="1024" rx="230"/></clipPath></defs><g clip-path="url(#c)"><rect width="1024" height="1024" fill="url(#g)"/>
+<g>
+  <path fill="#17996F" d="M514 330C500 236 430 168 292 178C262 180 252 200 266 224C312 306 418 330 514 330Z"/>
+  <path fill="#0C7A5A" d="M514 330C486 268 400 226 262 212C262 216 263 220 266 224C312 306 418 330 514 330Z"/>
+  <path fill="#17996F" d="M510 330C476 178 580 74 762 84C792 86 802 104 796 132C770 262 660 338 510 330Z"/>
+  <path fill="#0C7A5A" d="M510 330C540 246 600 176 702 142C664 236 606 306 510 330Z"/>
+  <path fill="#17996F" d="M512 292C770 292 944 500 962 760C970 880 960 980 944 1060H80C64 980 54 880 62 760C80 500 254 292 512 292Z"/>
+  <path fill="#FFF9EC" d="M512 382C704 382 822 474 822 594C822 716 690 796 512 796S202 716 202 594C202 474 320 382 512 382Z"/>
+  <ellipse fill="#0A4A3A" cx="384" cy="558" rx="30" ry="41"/><ellipse fill="#0A4A3A" cx="640" cy="558" rx="30" ry="41"/>
+  <circle fill="#FFC861" cx="294" cy="634" r="44"/><circle fill="#FFC861" cx="730" cy="634" r="44"/>
+  <path fill="none" stroke="#0A4A3A" stroke-width="21" stroke-linecap="round" d="M466 604Q512 650 558 604"/>
+  <rect fill="#0A4A3A" x="300" y="684" width="424" height="430" rx="52"/>
+  <rect fill="#0F6550" x="300" y="684" width="424" height="100" rx="52" opacity=".55"/><rect fill="#0A4A3A" x="300" y="698" width="424" height="400" rx="50"/>
+  <rect fill="#FFF9EC" x="344" y="736" width="336" height="380" rx="20"/>
+  <g fill="#0A4A3A"><rect x="424" y="790" width="176" height="40" rx="20"/><rect x="424" y="866" width="118" height="40" rx="20"/><rect x="424" y="942" width="176" height="40" rx="20"/></g>
+  <path fill="#0C7A5A" d="M96 862C150 772 262 764 328 812C372 846 366 912 314 932C240 958 160 944 96 910Z"/>
+  <path fill="#0C7A5A" d="M928 862C874 772 762 764 696 812C652 846 658 912 710 932C784 958 864 944 928 910Z"/>
+  <path fill="#17996F" d="M84 836C140 758 256 750 322 798C366 832 360 896 308 916C234 942 150 932 84 900Z"/>
+  <path fill="#17996F" d="M940 836C884 758 768 750 702 798C658 832 664 896 716 916C790 942 874 932 940 900Z"/>
+</g></g></svg>

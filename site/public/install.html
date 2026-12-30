@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Yomochi and NickelMenu on a Kobo from your browser</title>
+<meta name="description" content="Connect a Kobo to your computer and install Yomochi and NickelMenu from Chrome or Edge. It makes a full backup first, and can add reading fonts, KOReader and other mods.">
+<link rel="canonical" href="https://yomochi.seastack.mv/install">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Yomochi">
+<meta property="og:url" content="https://yomochi.seastack.mv/install">
+<meta property="og:title" content="Install Yomochi and NickelMenu on a Kobo from your browser">
+<meta property="og:description" content="Connect a Kobo to your computer and install Yomochi and NickelMenu from Chrome or Edge. It makes a full backup first, and can add reading fonts, KOReader and other mods.">
+<meta property="og:image" content="https://yomochi.seastack.mv/img/social-install.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Install Yomochi on your Kobo. The Yomochi mascot, a green sprout, waves next to a pile of books.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">Yomochi</a>
+  <nav><a class="minor" href="/#how">How it works</a><a href="/send">Send a book</a><a href="/install">Install</a></nav>
+</div></header>
+<main class="narrow">
+<h1>Install on your Kobo</h1>
+<p class="lead">You need a computer with Chrome or Edge, and the Kobo’s USB cable. It takes about five minutes, and your books stay where they are.</p>
+<div class="panel" id="unsupported" hidden><h2>Open this page in Chrome or Edge on a computer</h2><p class="note">This browser can’t write to a Kobo. You can also <a href="https://github.com/phoenixatom/yomochi#install-on-a-kobo">install it by hand</a>.</p></div>
+<div class="panel" id="connect">
+  <h2>Connect your Kobo</h2>
+  <ol><li>Plug the Kobo into this computer.</li><li>On the Kobo, tap <b>Connect</b>.</li><li>Click the button and choose the drive named <b>KOBOeReader</b>.</li></ol>
+  <button class="button" id="choose">Choose Kobo…</button>
+  <p class="bad" id="chooseError" role="alert" hidden></p>
+</div>
+<div class="panel" id="found" hidden>
+  <h2 id="model"></h2>
+  <dl class="facts" id="facts"></dl>
+  <p class="bad" id="tooNew" style="margin-top:18px" hidden>Yomochi works with Kobo software version 4. This Kobo has another version, so it can’t be installed yet.</p>
+  <fieldset id="options">
+    <h3>Optional extras</h3>
+    <p class="note">Free mods made by other people. You can also add them later.</p>
+    <ul class="choices" id="addons"></ul>
+    <h3>Backup</h3>
+    <ul class="choices"><li><label><input type="checkbox" id="backup" checked><span><b>Save a full backup first</b><small id="backupSize">Counting…</small></span></label></li></ul>
+    <button class="button" id="install">Install</button>
+  </fieldset>
+  <div id="working" hidden><progress id="bar" max="1" value="0"></progress><p class="note" id="status" role="status"></p></div>
+</div>
+<div class="panel" id="done" hidden>
+  <h2>Almost done</h2>
+  <ol><li>Eject <b>KOBOeReader</b> on this computer. Wait until it says it’s safe.</li><li>Unplug the Kobo. It installs the update and restarts by itself.</li><li>Turn on Wi-Fi on the Kobo and open the Yomochi app.</li></ol>
+  <p class="note" id="saved" style="margin-top:14px"></p>
+</div>
+<div class="panel" id="preview">
+  <h2>What you can choose</h2>
+  <p class="note">After you connect the Kobo, you can turn each of these on or off.</p>
+  <h3>Backup</h3>
+  <ul class="choices"><li><b>Full backup</b><small>Saves everything on the Kobo’s drive to this computer as a ZIP file before anything is installed: books, reading progress, highlights and settings. It’s on unless you turn it off.</small></li></ul>
+  <h3>Optional extras</h3>
+  <p class="note">Free mods made by other people. None are installed unless you tick them.</p>
+  <ul class="choices" id="extras"></ul>
+</div>
+<h2>What it installs</h2>
+<ul><li><b>Yomochi</b>, a small program that receives books over Wi-Fi.</li><li><b>NickelDBus</b>, which lets it add books to your library right away.</li><li><b>NickelMenu</b>, for Yomochi’s menu items, if your Kobo doesn’t have it.</li></ul>
+<p>It works on <a href="/support#e-readers">Kobos with software version 4</a>. Changing system files is at your own risk. The extras belong to their makers and come with <a href="/packages/licenses.txt">their own licences</a>.</p>
+<h2>Restore a backup</h2>
+<p>Unzip it, connect the Kobo, and copy everything in it back onto the KOBOeReader drive, replacing what’s there. The folders that start with a dot matter most; on a Mac, press Command-Shift-period to see them.</p>
+<h2>Remove it</h2>
+<p>Connect the Kobo above, then <button class="button quiet" id="remove" style="padding:8px 16px;font-size:15px" disabled>Remove Yomochi</button></p>
+</main>
+
+<footer class="site">
+  <svg class="wordmark" viewBox="0 0 1000 240" aria-hidden="true"><text x="-6" y="234" textLength="1006" lengthAdjust="spacingAndGlyphs">Yomochi</text></svg>
+  <div class="wrap">
+    <div class="colophon">
+      <nav aria-label="More"><a href="/install">Install</a><a href="/send">Send</a><a href="/support">Help</a><a href="/privacy">Privacy</a><a href="https://github.com/phoenixatom/yomochi">GitHub</a></nav>
+      <p>Yomochi is an independent open-source project. It isn’t made, endorsed or supported by Rakuten Kobo Inc. “Kobo” is their trademark.</p>
+    </div>
+  </div>
+</footer>
+<script type="module" src="/install.js"></script>
+</body>
+</html>

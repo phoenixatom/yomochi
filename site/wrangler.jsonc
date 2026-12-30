@@ -1,0 +1,7 @@
+{
+  "name": "yomochi-site",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "yomochi.seastack.mv", "custom_domain": true }],
+  "workers_dev": false,
+  "assets": { "directory": "public", "not_found_handling": "404-page" }
+}
