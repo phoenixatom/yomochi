@@ -47,3 +47,17 @@ Yomochi doesn't work with every e-reader. Before you install it, check that your
 The app normally needs an e-reader with Yomochi installed. To try it without one, open the app and tap "Try a Sample Kobo". It adds a sample e-reader that runs inside the app, with books, reading statistics and highlights. No account is needed.
 
 The app asks for Local Network access to find the e-reader on the same Wi-Fi.
+
+## Answers for the store forms
+
+The same for both stores unless it says otherwise.
+
+- **Price and countries**: free, everywhere except mainland China, which needs extra filings.
+- **Sign-in**: none. **Ads**: none. **In-app purchases**: none.
+- **Age rating**: no to every content question; the lowest rating. For Google, the target age is 13 and over.
+- **Data**: no tracking and no analytics. App Store: "Other User Content", used for app
+  functionality, not linked to the user (books sent with Send from Anywhere, encrypted, kept for up to
+  7 days). Google Play: nothing collected or shared, because it doesn't count end-to-end encrypted data;
+  data is encrypted in transit.
+- **Encryption** (App Store): only standard algorithms, for the user's own files, so exempt.
+- **Content rights**: the app has third-party content we may use (public domain covers and texts).
