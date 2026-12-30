@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/mascot.png" width="150" alt="The Yomochi mascot, a green sprout reading on an e-reader">
+  <img src="docs/yomochi.png" width="150" alt="The Yomochi mascot, a green sprout reading on an e-reader">
 </p>
 
 <h1 align="center">Yomochi</h1>
@@ -7,15 +7,15 @@
 <p align="center">Send books from your iPhone to your Kobo over Wi‑Fi, without a cable or an account.</p>
 
 <p align="center">
-  <img src="docs/home-light.png" width="250" alt="Yomochi home: reading stats, Continue Reading with the mascot, and Also Reading">
+  <img src="docs/screenshot-light.png" width="250" alt="Yomochi home: reading stats, Continue Reading with the mascot, and Also Reading">
   &nbsp;
-  <img src="docs/home-dark.png" width="250" alt="Yomochi in dark mode">
+  <img src="docs/screenshot-dark.png" width="250" alt="Yomochi in dark mode">
 </p>
 
 > [!NOTE]
 > Yomochi used to be called EzKobo. The code here and the latest release (0.4.0)
 > still use the old name and look, so the instructions below do too. The
-> screenshots above are from the next version.
+> screenshots are from the next version.
 
 ## What it does
 
@@ -44,7 +44,7 @@
 Share an EPUB, PDF or comic from Files, Safari, Mail or any other app, choose
 **EzKobo**, and tap the Kobo to send it to. The one you used last is listed first.
 
-<p align="center"><img src="docs/share.png" width="360" alt="The EzKobo share sheet listing three Kobos with battery, free space and book count"></p>
+<p align="center"><img src="docs/share-sheet.png" width="360" alt="The Yomochi share sheet listing three Kobos with battery, free space and book count"></p>
 
 ## How it works
 
