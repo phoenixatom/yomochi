@@ -16,7 +16,7 @@
 > This describes the next version, which isn't out yet. Yomochi used to be called
 > EzKobo, and the code and downloads here are still EzKobo 0.4.0. To use that, follow
 > [the 0.4.0 instructions](https://github.com/phoenixatom/yomochi/blob/v0.4.0/README.md).
-> The website isn't open yet either.
+> The website installs the new version, which the 0.4.0 app can't connect to.
 
 ## What it does
 
