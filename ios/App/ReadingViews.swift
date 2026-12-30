@@ -1,39 +1,5 @@
 import SwiftUI
 
-/// A book being read: cover, title, progress and time left.
-struct ReadingRow: View {
-    let client: KoboClient?
-    let book: ReadingBook
-
-    var body: some View {
-        HStack(spacing: 14) {
-            CoverImage(client: client, book: book, width: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(book.title)
-                    .lineLimit(2)
-                if let author = book.author, !author.isEmpty {
-                    Text(author)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                ProgressView(value: Double(book.progress), total: 100)
-                Text(status)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var status: String {
-        var parts = ["\(book.progress)%"]
-        if let left = book.secondsLeft, left > 0 { parts.append("\(readingTime(left)) left") }
-        if let last = book.lastReadDate { parts.append(last.formatted(.relative(presentation: .named))) }
-        return parts.joined(separator: " · ")
-    }
-}
-
 /// Reading totals in one compact row: time read, finished, reading, to read.
 struct StatsStrip: View {
     let stats: ReadingStats
@@ -70,7 +36,17 @@ struct StatsStrip: View {
 struct BookDetailView: View {
     let client: KoboClient?
     let bookID: String
-    let fallbackTitle: String
+    let title: String
+    /// What's already known from the list; the rest is loaded.
+    let known: ReadingBook?
+
+    init(client: KoboClient?, book: ReadingBook) {
+        (self.client, bookID, title, known) = (client, book.id, book.title, book)
+    }
+
+    init(client: KoboClient?, bookID: String, title: String) {
+        (self.client, self.bookID, self.title, known) = (client, bookID, title, nil)
+    }
 
     @State private var detail: BookDetail?
     @State private var error: String?
@@ -92,13 +68,19 @@ struct BookDetailView: View {
                 }
                 detailsSection(detail.book)
                 highlightsSection(detail.highlights)
-            } else if let error {
-                ContentUnavailableView("Couldn’t Load Book", systemImage: "book.closed", description: Text(error))
             } else {
-                ProgressView().frame(maxWidth: .infinity)
+                if let known {
+                    header(known)
+                    progressSection(known)
+                }
+                if let error {
+                    ContentUnavailableView("Couldn’t Load Book", systemImage: "book.closed", description: Text(error))
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
             }
         }
-        .navigationTitle(detail?.book.title ?? fallbackTitle)
+        .navigationTitle(detail?.book.title ?? title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let detail, !detail.highlights.isEmpty {
@@ -109,7 +91,7 @@ struct BookDetailView: View {
                 }
             }
         }
-        .task { await load() }
+        .task(id: client?.koboID) { await load() }
     }
 
     private func header(_ book: ReadingBook) -> some View {
@@ -234,10 +216,16 @@ struct BookDetailView: View {
             error = "Couldn’t reach this Kobo."
             return
         }
+        let key = "book:" + bookID
+        if detail == nil { detail = DiskCache.value(key, for: client.koboID) }
         do {
-            detail = try await client.book(bookID)
+            let loaded = try await client.book(bookID)
+            detail = loaded
+            error = nil
+            DiskCache.save(loaded, key, for: client.koboID)
         } catch {
-            self.error = error.localizedDescription
+            // What was there last time is still worth showing.
+            if detail == nil { self.error = error.localizedDescription }
         }
     }
 }
@@ -279,7 +267,7 @@ struct StatsView: View {
 
     private func link(_ book: ReadingBook, detail: String) -> some View {
         NavigationLink {
-            BookDetailView(client: client, bookID: book.id, fallbackTitle: book.title)
+            BookDetailView(client: client, book: book)
         } label: {
             HStack(spacing: 12) {
                 CoverImage(client: client, book: book, width: 30)

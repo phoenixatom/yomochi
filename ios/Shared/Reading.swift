@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// A book in the Kobo's library, with what the Kobo knows about reading it.
-struct ReadingBook: Decodable, Identifiable, Hashable {
+struct ReadingBook: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let author: String?
@@ -32,7 +32,7 @@ struct ReadingBook: Decodable, Identifiable, Hashable {
     }
 }
 
-struct ReadingStats: Decodable, Hashable {
+struct ReadingStats: Codable, Hashable {
     let books: Int
     let reading: Int
     let finished: Int
@@ -40,16 +40,21 @@ struct ReadingStats: Decodable, Hashable {
     let secondsRead: Int
 }
 
-struct ReadingSummary: Decodable {
-    let reading: [ReadingBook]
+struct ReadingSummary: Codable {
+    var reading: [ReadingBook]
     let finished: [ReadingBook]
     let byTime: [ReadingBook]
     let stats: ReadingStats
     /// Books hidden from the reading lists (nil from older agents).
-    let hidden: [ReadingBook]?
+    var hidden: [ReadingBook]?
+
+    mutating func hide(_ book: ReadingBook) {
+        reading.removeAll { $0.id == book.id }
+        hidden = (hidden ?? []) + [book]
+    }
 }
 
-struct Highlight: Decodable, Hashable, Identifiable {
+struct Highlight: Codable, Hashable, Identifiable {
     let text: String?
     let note: String?
     let created: String?
@@ -61,7 +66,7 @@ struct Highlight: Decodable, Hashable, Identifiable {
     var id: String { (created ?? "") + (text ?? "") + (note ?? "") }
 }
 
-struct BookDetail: Decodable {
+struct BookDetail: Codable {
     let book: ReadingBook
     let highlights: [Highlight]
 }
@@ -92,39 +97,93 @@ func readingTime(_ seconds: Int) -> String {
 /// A book cover from the Kobo's own cover cache, with a plain placeholder.
 struct CoverImage: View {
     let client: KoboClient?
-    let book: ReadingBook?
+    let bookID: String?
     var width: CGFloat = 40
 
     @State private var image: UIImage?
 
+    /// `book` is nil, or has no cover: only the placeholder is shown.
+    init(client: KoboClient?, book: ReadingBook?, width: CGFloat = 40) {
+        self.init(client: client, bookID: book?.cover == true ? book?.id : nil, width: width)
+    }
+
+    init(client: KoboClient?, bookID: String?, width: CGFloat = 40) {
+        self.client = client
+        self.bookID = bookID
+        self.width = width
+        // Already loaded: show it in the first frame, without a flash.
+        if let client, let bookID {
+            _image = State(initialValue: CoverCache.memory(bookID, for: client.koboID, small: width <= Self.smallWidth))
+        }
+    }
+
+    /// Up to this width the Kobo's thumbnail is sharp enough.
+    private static let smallWidth: CGFloat = 48
+
     var body: some View {
         ZStack {
+            Rectangle().fill(.quaternary)
+                .overlay(Image(systemName: "book.closed").foregroundStyle(.secondary))
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Rectangle().fill(.quaternary)
-                    .overlay(Image(systemName: "book.closed").foregroundStyle(.secondary))
+                    .transition(.opacity)
             }
         }
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: width > 60 ? 6 : 3, style: .continuous))
         .accessibilityHidden(true)
-        .task(id: book?.id) { await load() }
+        .task(id: [client?.koboID, bookID]) { await load() }
     }
 
     private func load() async {
-        guard let client, let book, book.cover else { return }
-        if let cached = CoverCache.shared.object(forKey: book.id as NSString) {
-            image = cached
+        guard let client, let bookID else {
+            image = nil
             return
         }
-        if let data = try? await client.coverData(book.id), let loaded = UIImage(data: data) {
-            CoverCache.shared.setObject(loaded, forKey: book.id as NSString)
-            image = loaded
+        for await loaded in CoverCache.images(bookID, client: client, small: width <= Self.smallWidth) {
+            withAnimation(image == nil ? .easeOut(duration: 0.2) : nil) { image = loaded }
         }
     }
 }
 
+/// Covers in memory and on disk, per Kobo.
 enum CoverCache {
-    static let shared = NSCache<NSString, UIImage>()
+    private static let shared = NSCache<NSString, UIImage>()
+
+    private static func key(_ id: String, small: Bool) -> String { (small ? "cover-small:" : "cover:") + id }
+    private static func memoryKey(_ id: String, _ koboID: String, _ small: Bool) -> NSString {
+        "\(koboID)|\(key(id, small: small))" as NSString
+    }
+
+    static func memory(_ id: String, for koboID: String, small: Bool) -> UIImage? {
+        shared.object(forKey: memoryKey(id, koboID, small))
+    }
+
+    /// The remembered cover if there is one, then a new one from the Kobo if
+    /// it's missing or more than a day old.
+    static func images(_ id: String, client: KoboClient, small: Bool) -> AsyncStream<UIImage> {
+        AsyncStream { continuation in
+            let task = Task.detached(priority: .userInitiated) {
+                defer { continuation.finish() }
+                let key = key(id, small: small), memoryKey = memoryKey(id, client.koboID, small)
+                if let image = shared.object(forKey: memoryKey) {
+                    continuation.yield(image)
+                    return
+                }
+                if let data = DiskCache.data(key, for: client.koboID),
+                   let image = await UIImage(data: data)?.byPreparingForDisplay() {
+                    shared.setObject(image, forKey: memoryKey)
+                    continuation.yield(image)
+                    if let saved = DiskCache.date(key, for: client.koboID), saved.timeIntervalSinceNow > -86400 { return }
+                }
+                if let data = try? await client.coverData(id, small: small),
+                   let image = await UIImage(data: data)?.byPreparingForDisplay() {
+                    DiskCache.save(data, key, for: client.koboID)
+                    shared.setObject(image, forKey: memoryKey)
+                    continuation.yield(image)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
 }

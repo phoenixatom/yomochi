@@ -4,16 +4,29 @@ import SwiftUI
 /// books sent from the app, the Share sheet and the browser alike.
 struct SettingsView: View {
     let kobo: Kobo
+    /// What it's called now, and what it would be called without a name.
+    let name: String
     let model: String
     let finder: KoboFinder
+    let add: (LinkCode, String) -> Void
+    let forget: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var settings: KoboSettings?
+    /// The settings as they are on the Kobo.
+    @State private var saved: KoboSettings?
     @State private var hiddenBooks: [ReadingBook] = []
     @State private var hasPIN = false
     @State private var error: String?
     @State private var pinSheet: PINAction?
     @State private var confirmRemovePIN = false
+    @State private var confirmForget = false
+    @State private var closing = false
+    @State private var link: LinkCode?
+    /// Whether the Kobo's software knows about sending from anywhere.
+    @State private var hasRemote = false
+    @State private var remoteBusy = false
+    @State private var addingKobo = false
 
     enum PINAction: String, Identifiable {
         case set, change
@@ -32,25 +45,57 @@ struct SettingsView: View {
                 if let settings {
                     nameSection(settings)
                     arrivalSection(settings)
+                    if hasRemote, !kobo.isSample {
+                        RemoteSection(link: link, isBusy: remoteBusy) { on in Task { await setRemote(on) } }
+                    }
                     if !hiddenBooks.isEmpty {
                         hiddenSection
                     }
-                    pinSection
-                } else if error == nil {
+                    if !kobo.isSample { pinSection }
+                } else if error == nil, !kobo.linkOnly {
                     ProgressView().frame(maxWidth: .infinity)
                 }
+                if settings == nil, let link {
+                    Section {
+                        LinkCodeRows(link: link)
+                    } header: {
+                        Text("Send from Anywhere")
+                    } footer: {
+                        Text("The other settings are kept on the Kobo. They’re here when it’s awake and on the same Wi‑Fi.")
+                    }
+                }
+                if settings != nil || error != nil || kobo.linkOnly {
+                    Section {
+                        Button("Add Another Kobo…") { addingKobo = true }
+                    }
+                    forgetSection
+                }
             }
-            .navigationTitle(model)
+            .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         // Save a name that's still being typed.
-                        Task { await save(); await finder.refresh(kobo); dismiss() }
+                        Task {
+                            closing = true
+                            defer { closing = false }
+                            // Stay open if it couldn't be saved, to show why.
+                            guard await save() else { return }
+                            dismiss()
+                            await finder.refresh(kobo)
+                        }
                     }
+                    .disabled(closing)
                 }
             }
             .task { await load() }
+            .sheet(isPresented: $addingKobo) {
+                AddKoboView { link, name in
+                    dismiss()
+                    add(link, name)
+                }
+            }
             .sheet(item: $pinSheet) { action in
                 PINEntryView(title: action == .set ? "Set PIN" : "Change PIN",
                              message: "4 to 8 digits. Phones and browsers will need it to see or send books.",
@@ -79,7 +124,7 @@ struct SettingsView: View {
         } header: {
             Text("Name")
         } footer: {
-            Text("Helps tell your Kobos apart, like “Atom’s Libra”. Leave empty to use the model name.")
+            Text("Helps tell your Kobos apart, like “Sam’s Libra”. Leave empty to use the model name.")
         }
     }
 
@@ -90,7 +135,7 @@ struct SettingsView: View {
             if current.metadata {
                 NavigationLink {
                     SourcesView(settings: Binding { self.settings ?? current } set: { self.settings = $0 },
-                                save: save, setSecret: setSecret)
+                                save: { await save() }, setSecret: setSecret)
                 } label: {
                     LabeledContent("Details Sources",
                                    value: current.providers.first(where: \.enabled)?.name ?? "None")
@@ -127,6 +172,22 @@ struct SettingsView: View {
         }
     }
 
+    private var forgetSection: some View {
+        Section {
+            Button("Forget This Kobo", role: .destructive) { confirmForget = true }
+                .confirmationDialog("Forget \(name)?", isPresented: $confirmForget, titleVisibility: .visible) {
+                    Button("Forget", role: .destructive) {
+                        dismiss()
+                        forget()
+                    }
+                } message: {
+                    Text(kobo.linkOnly ? "To add it again you’ll need its link code."
+                         : kobo.isSample ? "You can add it again when there are no other Kobos."
+                         : "Its books aren’t touched. It comes back when Yomochi finds it on your Wi‑Fi again.")
+                }
+        }
+    }
+
     private func unhide(_ book: ReadingBook) async {
         guard let client = await finder.client(for: kobo) else { return }
         let remaining = hiddenBooks.filter { $0.id != book.id }
@@ -150,7 +211,7 @@ struct SettingsView: View {
             Text("PIN")
         } footer: {
             Text(hasPIN
-                 ? "If you forget the PIN, open EzKobo status in the Kobo’s menu to see it, or tap EzKobo remove PIN."
+                 ? "If you forget the PIN, open Yomochi status in the Kobo’s menu to see it, or tap Yomochi remove PIN."
                  : "Optional. Without a PIN, anyone on your Wi‑Fi can see, send and delete books on this Kobo.")
         }
     }
@@ -164,16 +225,39 @@ struct SettingsView: View {
         }
     }
 
+    private func setRemote(_ on: Bool) async {
+        guard let client = await finder.client(for: kobo) else { return }
+        remoteBusy = true
+        defer { remoteBusy = false }
+        do {
+            let remote = try await client.setRemote(on: on)
+            withAnimation { link = remote.link }
+            finder.updateLink(link, for: kobo)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func load() async {
+        link = PINStore.link(for: kobo.id)
+        if kobo.linkOnly { return }
         guard let client = await finder.client(for: kobo) else {
             error = "Couldn’t reach this Kobo."
             return
         }
         do {
             settings = try await client.settings()
+            saved = settings
             hasPIN = finder.info[kobo.id]?.locked == true
-            hiddenBooks = (try? await client.reading())?.hidden ?? []
             error = nil
+            async let hidden = (try? client.reading())?.hidden ?? []
+            if let remote = try? await client.remote() {
+                hasRemote = true
+                link = remote.link
+                finder.updateLink(link, for: kobo)
+            }
+            hiddenBooks = await hidden
         } catch {
             self.error = error.localizedDescription
         }
@@ -185,18 +269,25 @@ struct SettingsView: View {
         do {
             try await client.setSecret(field, to: value)
             settings = try await client.settings()
+            saved = settings
             return nil
         } catch {
             return error.localizedDescription
         }
     }
 
-    private func save() async {
-        guard let settings, let client = await finder.client(for: kobo) else { return }
+    /// Returns false if there were changes that couldn't be saved.
+    @discardableResult private func save() async -> Bool {
+        guard let settings, settings != saved else { return true }
+        guard let client = await finder.client(for: kobo) else { return false }
         do {
             try await client.save(settings)
+            saved = settings
+            error = nil
+            return true
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t save. \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -217,7 +308,7 @@ struct SettingsView: View {
         guard let client = await finder.client(for: kobo) else { return }
         do {
             try await client.removePIN()
-            PINStore.save(nil, for: kobo.id)
+            PINStore.save(String?.none, for: kobo.id)
             hasPIN = false
             await finder.refresh(kobo)
         } catch {

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>EzKobo</string>
+	<string>Yomochi</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -27,10 +29,10 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_ezkobo._tcp</string>
+		<string>_yomochi._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>EzKobo looks for Kobo e-readers on your Wi-Fi so you can send them books.</string>
+	<string>Yomochi looks for Kobo e-readers on your Wi-Fi so you can send them books.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

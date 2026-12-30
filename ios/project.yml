@@ -1,4 +1,4 @@
-name: EzKobo
+name: Yomochi
 options:
   deploymentTarget:
     iOS: "26.0"
@@ -11,21 +11,21 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
-    # Your Apple team ID, from the EZKOBO_TEAM environment variable (`make app`
+    # Your Apple team ID, from the YOMOCHI_TEAM environment variable (`make app`
     # reads it from ios/Team.local). Leave unset to pick a team in Xcode.
-    DEVELOPMENT_TEAM: "${EZKOBO_TEAM}"
+    DEVELOPMENT_TEAM: "${YOMOCHI_TEAM}"
 
 # Both targets need these to browse the local network and talk plain HTTP to it.
 localNetwork: &localNetwork
-  NSLocalNetworkUsageDescription: EzKobo looks for Kobo e-readers on your Wi-Fi so you can send them books.
-  NSBonjourServices: [_ezkobo._tcp]
+  NSLocalNetworkUsageDescription: Yomochi looks for Kobo e-readers on your Wi-Fi so you can send them books.
+  NSBonjourServices: [_yomochi._tcp]
   NSAppTransportSecurity:
     NSAllowsLocalNetworking: true
   CFBundleShortVersionString: $(MARKETING_VERSION)
   CFBundleVersion: $(CURRENT_PROJECT_VERSION)
 
 targets:
-  EzKobo:
+  Yomochi:
     type: application
     platform: iOS
     sources: [App, Shared]
@@ -33,17 +33,21 @@ targets:
       path: App/Info.plist
       properties:
         <<: *localNetwork
-        CFBundleDisplayName: EzKobo
+        CFBundleDisplayName: Yomochi
+        # Only standard algorithms, for the user's own files: exempt.
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     entitlements:
-      path: App/EzKobo.entitlements
+      path: App/Yomochi.entitlements
       properties: &keychain
-        keychain-access-groups: ["$(AppIdentifierPrefix)dev.ezkobo.shared"]
+        keychain-access-groups: ["$(AppIdentifierPrefix)dev.yomochi.shared"]
+        com.apple.security.application-groups: [group.dev.yomochi]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.ezkobo.app
+        PRODUCT_BUNDLE_IDENTIFIER: dev.yomochi.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
       - target: ShareExtension
 
@@ -55,7 +59,7 @@ targets:
       path: ShareExtension/Info.plist
       properties:
         <<: *localNetwork
-        CFBundleDisplayName: EzKobo
+        CFBundleDisplayName: Yomochi
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
@@ -72,4 +76,24 @@ targets:
       properties: *keychain
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.ezkobo.app.share
+        PRODUCT_BUNDLE_IDENTIFIER: dev.yomochi.app.share
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  YomochiTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Yomochi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.yomochi.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Yomochi:
+    build:
+      targets:
+        Yomochi: all
+    test:
+      targets: [YomochiTests]

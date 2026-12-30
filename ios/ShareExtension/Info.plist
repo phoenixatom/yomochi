@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>EzKobo</string>
+	<string>Yomochi</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,7 +27,7 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_ezkobo._tcp</string>
+		<string>_yomochi._tcp</string>
 	</array>
 	<key>NSExtension</key>
 	<dict>
@@ -42,6 +42,6 @@
 		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>EzKobo looks for Kobo e-readers on your Wi-Fi so you can send them books.</string>
+	<string>Yomochi looks for Kobo e-readers on your Wi-Fi so you can send them books.</string>
 </dict>
 </plist>

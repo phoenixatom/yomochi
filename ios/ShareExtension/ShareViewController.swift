@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// "EzKobo" in the share sheet: pick a Kobo, and the shared files are sent to it.
+/// "Yomochi" in the share sheet: pick a Kobo, and the shared files are sent to it.
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -49,14 +49,15 @@ final class ShareModel: ObservableObject {
     /// Kobos to offer, the one used last time first.
     var kobos: [Kobo] {
         let last = UserDefaults.standard.string(forKey: Self.lastKoboKey)
-        return finder.kobos.sorted { a, _ in a.id == last }
+        let real = finder.kobos.filter { !$0.isSample }
+        return real.filter { $0.id == last } + real.filter { $0.id != last }
     }
 
     func start() async {
         finder.start()
         files = await loadFiles()
         if files.isEmpty {
-            phase = .failed("There’s nothing here EzKobo can send.")
+            phase = .failed("There’s nothing here Yomochi can send.")
         }
     }
 
@@ -64,11 +65,14 @@ final class ShareModel: ObservableObject {
         target = kobo
         phase = .sending
         UserDefaults.standard.set(kobo.id, forKey: Self.lastKoboKey)
-        guard let client = await finder.client(for: kobo) else {
+        if let mailbox = await finder.mailboxIfAway(kobo) {
+            await transfers.send(files, to: mailbox, of: kobo.id)
+        } else if let client = await finder.client(for: kobo) {
+            await transfers.send(files, to: client)
+        } else {
             phase = .failed("Couldn’t reach \(finder.name(of: kobo)).")
             return
         }
-        await transfers.send(files, to: client)
         if transfers.needsPIN {
             phase = .choosing
             pinPrompt = kobo
@@ -79,7 +83,7 @@ final class ShareModel: ObservableObject {
         } else {
             phase = .done
             // Leave time to read the import hint when the Kobo can't import by itself.
-            try? await Task.sleep(for: .seconds(transfers.imported == false ? 4 : 1))
+            try? await Task.sleep(for: .seconds(transfers.importing == .unavailable || transfers.isMailed ? 4 : 1))
             finish(false)
         }
     }
@@ -160,10 +164,10 @@ struct ShareView: View {
                     }
                 }
             }
-            .navigationTitle("Send to Kobo")
+            .navigationTitle("Send Books")
             .navigationBarTitleDisplayMode(.inline)
             .overlay {
-                if model.phase == .choosing && finder.kobos.isEmpty {
+                if model.phase == .choosing && model.kobos.isEmpty {
                     ContentUnavailableView {
                         Label("Looking for Kobos", systemImage: "wifi")
                             .symbolEffect(.variableColor.iterative, options: .repeating)
@@ -174,21 +178,26 @@ struct ShareView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    if model.phase == .choosing || model.phase == .sending {
+                    if model.phase == .choosing || (model.phase == .sending && transfers.importing == nil) {
                         Button("Cancel", role: .cancel) { model.cancel() }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
+                    // The books are there; no need to wait for the import.
                     if case .failed = model.phase {
+                        Button("Done") { model.close() }
+                    } else if transfers.importing != nil || model.phase == .done {
                         Button("Done") { model.close() }
                     }
                 }
             }
         }
+        // Extensions don't get the app's accent colour by themselves.
+        .tint(Color("AccentColor"))
         .task { await model.start() }
         .sheet(item: $model.pinPrompt) { kobo in
             PINEntryView(title: "Enter PIN",
-                         message: "\(finder.name(of: kobo)) has a PIN. You can see it under EzKobo status in the Kobo’s menu.",
+                         message: "\(finder.name(of: kobo)) has a PIN. You can see it under Yomochi status in the Kobo’s menu.",
                          button: "Send") { pin in
                 await model.unlock(kobo, with: pin)
             }
@@ -202,13 +211,14 @@ struct ShareView: View {
                     Task { await model.send(to: kobo) }
                 } label: {
                     KoboRow(kobo: kobo, info: finder.info[kobo.id],
-                            reachable: !finder.unreachable.contains(kobo.id))
+                            reachable: !finder.unreachable.contains(kobo.id),
+                            hasMailbox: finder.mailbox(for: kobo) != nil)
                 }
                 .tint(.primary)
                 .disabled(model.files.isEmpty)
             }
         } header: {
-            if !finder.kobos.isEmpty {
+            if !model.kobos.isEmpty {
                 Text(model.files.count == 1 ? model.files[0].lastPathComponent : "\(model.files.count) files")
                     .textCase(nil)
                     .lineLimit(1)
@@ -227,8 +237,10 @@ struct ShareView: View {
                 Text(model.phase == .done ? "Sent to \(finder.name(of: target))" : "Sending to \(finder.name(of: target))")
             }
         } footer: {
-            if transfers.imported == false {
-                Text(BookName.importHint)
+            if let importing = transfers.importing {
+                ImportNote(state: importing)
+            } else if transfers.isMailed {
+                Text("They’re collected when the e-reader’s Wi‑Fi is on.")
             }
         }
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct EzKoboApp: App {
+struct YomochiApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

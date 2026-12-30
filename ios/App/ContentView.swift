@@ -6,12 +6,13 @@ struct ContentView: View {
     @StateObject private var finder = KoboFinder()
     @StateObject private var transfers = TransferQueue()
     @AppStorage("selectedKobo") private var selectedID = ""
-    @State private var books: [Book] = []
-    @State private var client: KoboClient?
-    @State private var summary: ReadingSummary?
-    @State private var booksError: String?
+    @StateObject private var store = HomeStore()
+    @State private var clients: [Kobo.ID: KoboClient] = [:]
+    @State private var sending: Task<Void, Never>?
+    @State private var alert: String?
     @State private var choosingFiles = false
     @State private var showSettings = false
+    @State private var addingKobo = false
     /// The Kobo that asked for a PIN, and the files to send once it's entered.
     @State private var pinPrompt: Kobo?
     @State private var pendingFiles: [URL] = []
@@ -24,11 +25,7 @@ struct ContentView: View {
 
     private func model(_ kobo: Kobo) -> String { finder.info[kobo.id]?.model ?? kobo.model }
 
-    /// The name set in Settings, or the model.
-    private func name(_ kobo: Kobo) -> String {
-        if let n = finder.info[kobo.id]?.displayName, !n.isEmpty { return n }
-        return model(kobo)
-    }
+    private func name(_ kobo: Kobo) -> String { finder.name(of: kobo) }
 
     var body: some View {
         NavigationStack {
@@ -41,18 +38,15 @@ struct ContentView: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle(selected.map(name) ?? "EzKobo")
+            .navigationTitle(selected.map(name) ?? "Yomochi")
             .navigationSubtitle(plainSubtitle)
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbarTitleMenu {
                 if finder.kobos.count > 1 {
-                    ForEach(finder.kobos) { kobo in
-                        Button {
-                            selectedID = kobo.id
-                        } label: {
-                            Label(menuLabel(kobo), systemImage: kobo.id == selected?.id ? "checkmark" : "")
-                        }
+                    Picker("Kobo", selection: Binding { selected?.id ?? "" } set: { selectedID = $0 }) {
+                        ForEach(finder.kobos) { Text(switcherName($0)).tag($0.id) }
                     }
+                    .pickerStyle(.inline)
                 }
             }
             .refreshable { await reload() }
@@ -83,31 +77,54 @@ struct ContentView: View {
                     .padding(.bottom, 8)
                 }
             }
-            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.data],
+            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: BookName.types,
                           allowsMultipleSelection: true) { result in
                 if case let .success(files) = result {
-                    Task { await send(files) }
+                    send(files)
                 }
             }
-            .sheet(isPresented: $showSettings, onDismiss: { Task { await loadBooks() } }) {
+            .sheet(isPresented: $showSettings, onDismiss: { Task { await loadBooks(afterChange: true) } }) {
                 if let selected {
-                    SettingsView(kobo: selected, model: name(selected), finder: finder)
+                    SettingsView(kobo: selected, name: name(selected), model: model(selected), finder: finder, add: add) {
+                        store.forget(selected.id)
+                        clients[selected.id] = nil
+                        finder.forget(selected)
+                    }
                 }
             }
+            .sheet(isPresented: $addingKobo) { AddKoboView(add: add) }
+            .alert(alert ?? "", isPresented: Binding { alert != nil } set: { if !$0 { alert = nil } }) {}
             .sheet(item: $pinPrompt) { kobo in
                 PINEntryView(title: "Enter PIN",
-                             message: "\(name(kobo)) has a PIN. You can see it under EzKobo status in the Kobo’s menu.",
+                             message: "\(name(kobo)) has a PIN. You can see it under Yomochi status in the Kobo’s menu.",
                              button: "Unlock") { pin in
                     await unlock(kobo, with: pin)
                 }
             }
         }
-        .task { finder.start() }
-        .task(id: selected?.id) { await loadBooks() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await reload() } }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            finder.start()
+            await finder.watchSleeping()
+        }
+        // Loads when a Kobo is selected, wakes up, or the app comes back.
+        .task(id: LoadTrigger(kobo: selected, asleep: selected.map(isAsleep) ?? false, active: scenePhase == .active)) {
+            guard let selected, scenePhase == .active else { return }
+            store.restore(selected.id)
+            await loadBooks()
+            await watchMailbox(selected)
+        }
+        .onChange(of: scenePhase) { old, phase in
+            if phase == .active, old == .background { Task { await finder.refreshAll() } }
         }
     }
+
+    private struct LoadTrigger: Equatable {
+        let kobo: Kobo?
+        let asleep, active: Bool
+    }
+
+    private func isAsleep(_ kobo: Kobo) -> Bool { finder.unreachable.contains(kobo.id) }
 
     // MARK: Home
 
@@ -118,32 +135,67 @@ struct ContentView: View {
                     .padding(.bottom, 4)
             }
             if !transfers.items.isEmpty {
-                TransferCard(queue: transfers)
+                TransferCard(queue: transfers, asleep: isAsleep(kobo) && finder.mailbox(for: kobo) == nil ? name(kobo) : nil,
+                             cancel: cancelSending)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .padding(.bottom, 10)
             }
 
-            if finder.unreachable.contains(kobo.id) {
-                MascotMessage(title: "\(name(kobo)) Is Asleep",
-                              message: "Wake it up and turn on Wi‑Fi to send books and see your reading.",
+            if let waiting = store.waiting[kobo.id], !waiting.isEmpty {
+                WaitingCard(books: waiting)
+                    .padding(.bottom, 10)
+            }
+
+            if kobo.linkOnly {
+                MascotMessage(image: "MascotReading", title: "Send from Anywhere",
+                              message: "Books you send wait online, encrypted, until \(name(kobo)) is on Wi‑Fi. When you’re both on the same Wi‑Fi, its library and your reading show up here.",
+                              size: 170)
+                    .padding(.vertical, 30)
+            } else if store.problems[kobo.id] == .needsPIN {
+                message("\(name(kobo)) Has a PIN", "Enter it to see and send books.", button: "Enter PIN") {
+                    pinPrompt = kobo
+                }
+            } else if let snapshot = store.snapshots[kobo.id] {
+                // While the Kobo sleeps, this is what was there last time.
+                if snapshot.books.isEmpty, snapshot.summary?.reading.isEmpty != false {
+                    if transfers.items.isEmpty, store.waiting[kobo.id]?.isEmpty != false {
+                        MascotMessage(title: "No Books Yet",
+                                      message: "Tap Send Books, or share a book to Yomochi from Files, Safari or any other app.")
+                            .padding(.vertical, 30)
+                    }
+                } else {
+                    readingCards(kobo, snapshot.summary)
+                    libraryCard(kobo, snapshot)
+                }
+            } else if isAsleep(kobo) {
+                MascotMessage(image: "MascotAsleep", title: "\(name(kobo)) Is Asleep",
+                              message: finder.mailbox(for: kobo) == nil
+                                  ? "Wake it up and turn on Wi‑Fi to send books and see your reading."
+                                  : "You can send books now. It collects them when it wakes up.",
                               size: 150)
                     .padding(.vertical, 30)
-            } else if let booksError {
-                VStack(spacing: 18) {
-                    MascotMessage(title: "Couldn’t Load Books", message: booksError, size: 150)
-                    Button("Try Again") { Task { await reload() } }
-                        .buttonStyle(.glass)
-                }
-                .padding(.vertical, 30)
+            } else if case let .failed(error) = store.problems[kobo.id] {
+                message("Couldn’t Load Books", error, button: "Try Again") { Task { await reload() } }
             } else {
-                readingCards(kobo)
-                libraryCard(kobo)
+                ProgressView()
+                    .controlSize(.large)
+                    .padding(.top, 140)
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 24)
         .animation(.default, value: transfers.items.isEmpty)
+        .animation(.default, value: store.waiting[kobo.id])
+    }
+
+    private func message(_ title: String, _ text: String, button: String, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 18) {
+            MascotMessage(title: title, message: text, size: 150)
+            Button(button, action: action)
+                .buttonStyle(.glass)
+        }
+        .padding(.vertical, 30)
     }
 
     /// One tap to switch Kobos: a capsule per Kobo, the selected one filled.
@@ -196,7 +248,8 @@ struct ContentView: View {
         return title
     }
 
-    @ViewBuilder private func readingCards(_ kobo: Kobo) -> some View {
+    @ViewBuilder private func readingCards(_ kobo: Kobo, _ summary: ReadingSummary?) -> some View {
+        let client = clients[kobo.id]
         if let summary {
             NavigationLink {
                 StatsView(client: client, summary: summary, model: name(kobo))
@@ -212,14 +265,14 @@ struct ContentView: View {
             if let current = summary.reading.first {
                 HomeSectionTitle("Continue Reading")
                 NavigationLink {
-                    BookDetailView(client: client, bookID: current.id, fallbackTitle: current.title)
+                    BookDetailView(client: client, book: current)
                 } label: {
                     ContinueReadingCard(client: client, book: current)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
                     Button("Hide from Reading", systemImage: "eye.slash") {
-                        Task { await hide(current) }
+                        Task { await hide(current, on: kobo) }
                     }
                 }
 
@@ -227,7 +280,7 @@ struct ContentView: View {
                     HomeSectionTitle("Also Reading")
                         .padding(.top, 12)
                     ReadingShelf(client: client, books: Array(summary.reading.dropFirst())) { book in
-                        Task { await hide(book) }
+                        Task { await hide(book, on: kobo) }
                     }
                 }
             } else {
@@ -239,20 +292,21 @@ struct ContentView: View {
         }
     }
 
-    private func libraryCard(_ kobo: Kobo) -> some View {
-        NavigationLink {
+    private func libraryCard(_ kobo: Kobo, _ snapshot: HomeStore.Snapshot) -> some View {
+        let client = clients[kobo.id], books = snapshot.books
+        return NavigationLink {
             LibraryView(client: client, model: name(kobo), books: books,
-                        delete: { await delete($0, from: kobo) }, reload: { await loadBooks() })
+                        delete: { await delete($0, from: kobo) }, reload: { await reload() })
         } label: {
-            LibraryCard(client: client, covers: libraryCovers, count: books.count,
+            LibraryCard(client: client, covers: libraryCovers(snapshot.summary), count: books.count,
                         notImported: books.filter { $0.inLibrary == false }.count)
         }
         .buttonStyle(.plain)
-        .padding(.top, summary == nil ? 0 : 12)
+        .padding(.top, snapshot.summary == nil ? 0 : 12)
     }
 
     /// Covers for the library card: recently read first.
-    private var libraryCovers: [ReadingBook] {
+    private func libraryCovers(_ summary: ReadingSummary?) -> [ReadingBook] {
         guard let summary else { return [] }
         var seen = Set<String>()
         return (summary.reading + summary.finished + summary.byTime)
@@ -289,7 +343,11 @@ struct ContentView: View {
     /// The same as text, for the collapsed title and VoiceOver.
     private var plainSubtitle: String {
         guard let kobo = selected else { return "" }
-        if finder.unreachable.contains(kobo.id) { return "Not responding" }
+        if kobo.linkOnly { return "Not on this Wi‑Fi" }
+        if isAsleep(kobo) {
+            guard let updated = store.snapshots[kobo.id]?.updated else { return "Asleep" }
+            return "Asleep · Updated \(updated.formatted(.relative(presentation: .named)))"
+        }
         guard let info = finder.info[kobo.id] else { return "Connecting…" }
         var parts: [String] = []
         if let battery = info.battery { parts.append("\(battery.level)%") }
@@ -308,68 +366,72 @@ struct ContentView: View {
         }
     }
 
-    private func menuLabel(_ kobo: Kobo) -> String { switcherName(kobo) }
-
     @ViewBuilder private var searchingView: some View {
         if finder.permissionDenied {
             VStack(spacing: 20) {
                 MascotMessage(title: "Local Network Access Is Off",
-                              message: "EzKobo needs Local Network access to find your Kobo.")
+                              message: "Yomochi needs Local Network access to find your Kobo.")
                 Button("Open Settings") {
                     openURL(URL(string: UIApplication.openSettingsURLString)!)
                 }
                 .buttonStyle(.glass)
             }
         } else {
-            MascotMessage(image: "MascotReading", title: "Looking for Your Kobo",
-                          message: "Make sure it’s awake and on the same Wi‑Fi as this iPhone.",
-                          size: 200, bounce: true)
+            VStack(spacing: 28) {
+                MascotMessage(image: "MascotReading", title: "Looking for Your Kobo",
+                              message: "Make sure it’s awake and on the same Wi‑Fi as this iPhone.",
+                              size: 200, bounce: true)
+                VStack(spacing: 14) {
+                    Link("Install Yomochi on a Kobo", destination: URL(string: "https://yomochi.seastack.mv/install")!)
+                        .buttonStyle(.glassProminent)
+                    Button("Add by Link Code…") { addingKobo = true }
+                        .buttonStyle(.glass)
+                    Button("Try a Sample Kobo") { selectedID = finder.addSample().id }
+                        .buttonStyle(.glass)
+                }
+                .controlSize(.large)
+            }
         }
     }
 
     // MARK: Actions
 
+    private func add(_ link: LinkCode, name: String) {
+        selectedID = finder.add(link, name: name).id
+    }
+
+    /// Follows what's in the Kobo's mailbox while it's on screen.
+    private func watchMailbox(_ kobo: Kobo) async {
+        while !Task.isCancelled {
+            await checkMailbox(kobo)
+            repeat {
+                // An awake Kobo is probably collecting them right now.
+                try? await Task.sleep(for: .seconds(isAsleep(kobo) || kobo.linkOnly ? 20 : 4))
+            } while !Task.isCancelled && store.waiting[kobo.id]?.isEmpty != false
+        }
+    }
+
+    /// Looks at what's still waiting; books that were collected are in the library now.
+    private func checkMailbox(_ kobo: Kobo) async {
+        if let mailbox = finder.mailbox(for: kobo), await store.loadWaiting(mailbox, for: kobo.id), !isAsleep(kobo) {
+            await loadBooks(afterChange: true)
+        }
+    }
+
     private func reload() async {
         await finder.refreshAll()
         await loadBooks()
+        if let selected { await checkMailbox(selected) }
     }
 
-    private func loadBooks() async {
-        guard let kobo = selected, let client = await finder.client(for: kobo) else {
-            books = []
-            summary = nil
-            return
-        }
-        self.client = client
-        do {
-            books = try await retrying { try await client.books() }
-            booksError = nil
-            summary = try? await retrying { try await client.reading() }
-        } catch let error as KoboError where error.needsPIN {
-            books = []
-            summary = nil
-            booksError = "This Kobo has a PIN."
-            pinPrompt = kobo
-        } catch {
-            booksError = "Couldn’t load books from this Kobo."
-        }
-    }
-
-    /// Tries a request up to three times. Right after a restart the Kobo is
-    /// busy importing books for a moment, and early requests can fail.
-    private func retrying<T>(_ request: () async throws -> T) async throws -> T {
-        var delay = 1.5
-        for _ in 0..<2 {
-            do {
-                return try await request()
-            } catch let error as KoboError where error.needsPIN {
-                throw error // retrying won't help
-            } catch {
-                try? await Task.sleep(for: .seconds(delay))
-                delay *= 2
-            }
-        }
-        return try await request()
+    private func loadBooks(afterChange: Bool = false) async {
+        guard let kobo = selected, let client = await finder.client(for: kobo) else { return }
+        clients[kobo.id] = client
+        guard !isAsleep(kobo) else { return }
+        await store.load(client, afterChange: afterChange)
+        // An error means its software doesn't have it yet, or it needs the PIN.
+        if let remote = try? await client.remote() { finder.updateLink(remote.link, for: kobo) }
+        if store.problems[kobo.id] == .needsPIN, !showSettings { pinPrompt = kobo }
     }
 
     /// Checks a PIN against the Kobo; on success remembers it, reloads, and
@@ -387,53 +449,75 @@ struct ContentView: View {
         if !pendingFiles.isEmpty {
             let files = pendingFiles
             pendingFiles = []
-            Task { await send(files) }
+            send(files)
         }
         return nil
     }
 
-    private func send(_ files: [URL]) async {
-        guard let kobo = selected, let client = await finder.client(for: kobo) else { return }
-        await transfers.send(files, to: client, securityScoped: true)
-        if transfers.needsPIN {
-            pendingFiles = files
-            pinPrompt = kobo
-            return
-        }
-        await loadBooks()
-        await finder.refresh(kobo)
+    /// Sends files to the selected Kobo. If it can't be reached, they go to its
+    /// mailbox, or wait here until it wakes up when it doesn't have one.
+    private func send(_ files: [URL]) {
+        guard let kobo = selected, !files.isEmpty else { return }
+        withAnimation { transfers.prepare(files) }
+        sending = Task {
+            if let mailbox = await finder.mailboxIfAway(kobo) {
+                await transfers.send(files, to: mailbox, of: kobo.id, securityScoped: true)
+                if Task.isCancelled { return }
+                await store.loadWaiting(mailbox, for: kobo.id)
+                if transfers.failures.isEmpty { withAnimation { transfers.clear() } }
+                return
+            }
+            guard await finder.waitUntilAwake(kobo), let client = await finder.client(for: kobo) else { return }
+            await transfers.send(files, to: client, securityScoped: true)
+            if Task.isCancelled { return }
+            if transfers.needsPIN {
+                transfers.clear()
+                pendingFiles = files
+                pinPrompt = kobo
+                return
+            }
+            await store.load(client, afterChange: true)
+            await finder.refresh(kobo)
 
-        // A successful send is confirmed briefly, then gets out of the way.
-        // Failures stay until dismissed.
-        guard transfers.failures.isEmpty else { return }
-        let batch = transfers.items.map(\.id)
-        try? await Task.sleep(for: .seconds(3))
-        if transfers.items.map(\.id) == batch {
-            withAnimation { transfers.clear() }
+            // A successful send is confirmed briefly, then gets out of the way.
+            // Failures, and books to import by hand, stay until dismissed.
+            guard transfers.failures.isEmpty, transfers.importing != .unavailable else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { withAnimation { transfers.clear() } }
         }
+    }
+
+    private func cancelSending() {
+        sending?.cancel()
+        withAnimation { transfers.clear() }
     }
 
     /// Hides a book from the reading lists on this Kobo (it isn't deleted;
     /// bring it back in Settings).
-    private func hide(_ book: ReadingBook) async {
-        guard let client else { return }
-        let ids = (summary?.hidden ?? []).map(\.id) + [book.id]
+    private func hide(_ book: ReadingBook, on kobo: Kobo) async {
+        guard let client = await finder.client(for: kobo) else { return }
         do {
-            try await client.setHidden(ids)
-            withAnimation { summary = nil }
-            await loadBooks()
+            // From the Kobo itself, so a hide made elsewhere isn't undone.
+            let hidden = try await client.settings().hidden ?? []
+            try await client.setHidden(hidden + [book.id])
+            withAnimation { store.hide(book, on: kobo.id) }
+            await store.load(client, afterChange: true)
         } catch {
-            booksError = error.localizedDescription
+            alert = isAsleep(kobo) ? "\(name(kobo)) is asleep. Wake it up to hide books." : error.localizedDescription
         }
     }
 
     private func delete(_ book: Book, from kobo: Kobo) async {
         guard let client = await finder.client(for: kobo) else { return }
-        books.removeAll { $0.name == book.name }
-        try? await client.delete(book.name)
-        _ = await client.rescan()
-        await loadBooks()
-        await finder.refresh(kobo)
+        do {
+            try await client.delete(book.name)
+            withAnimation { store.remove(book, on: kobo.id) }
+            _ = await client.rescan()
+            await store.load(client, afterChange: true)
+            await finder.refresh(kobo)
+        } catch {
+            alert = "Couldn’t delete “\(book.displayTitle)”. \(error.localizedDescription)"
+        }
     }
 }
 

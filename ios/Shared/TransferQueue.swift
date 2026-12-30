@@ -1,11 +1,14 @@
 import Foundation
 
-/// Uploads files to a Kobo one at a time and tracks their progress.
+/// Uploads files to a Kobo and tracks their progress. Two at a time: while
+/// the Kobo converts one book, the next is already on its way.
 @MainActor
 final class TransferQueue: ObservableObject {
     struct Item: Identifiable {
         enum State: Equatable {
             case waiting, sending, processing, sent, skipped
+            /// In the mailbox, for the Kobo to collect.
+            case mailed
             case failed(String)
         }
 
@@ -17,56 +20,113 @@ final class TransferQueue: ObservableObject {
         var note: String?
     }
 
+    /// The Kobo adding the sent books to its library.
+    enum Import { case running, finished, started, unavailable }
+
     @Published private(set) var items: [Item] = []
     @Published private(set) var isRunning = false
-    /// After sending: whether the Kobo started importing the new books.
-    @Published private(set) var imported: Bool?
+    @Published private(set) var importing: Import?
+    /// Set when the Kobo asked for a PIN; the caller should ask and retry.
+    @Published private(set) var needsPIN = false
 
     var failures: [String] {
         items.compactMap { if case let .failed(message) = $0.state { message } else { nil } }
     }
 
-    /// Set when the Kobo asked for a PIN; the caller should ask and retry.
-    @Published private(set) var needsPIN = false
+    /// Whether the books went to a mailbox instead of the Kobo itself.
+    var isMailed: Bool { items.contains { $0.state == .mailed } }
 
-    func send(_ files: [URL], to client: KoboClient, securityScoped: Bool = false) async {
+    /// Lists the files as waiting, before the Kobo is ready for them.
+    func prepare(_ files: [URL]) {
         items = files.map { Item(name: $0.lastPathComponent) }
-        imported = nil
+        importing = nil
         needsPIN = false
         isRunning = true
-        defer { isRunning = false }
+    }
 
-        var sent = 0
-        for (index, file) in files.enumerated() {
-            items[index].state = .sending
-            let scoped = securityScoped && file.startAccessingSecurityScopedResource()
-            do {
-                let result = try await client.upload(file, as: file.lastPathComponent) { fraction in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.items.indices.contains(index),
-                              self.items[index].state == .sending else { return }
-                        self.items[index].progress = fraction
-                        // Everything's sent; the Kobo is converting or looking up details.
-                        if fraction >= 1 { self.items[index].state = .processing }
-                    }
-                }
-                items[index].progress = 1
-                items[index].name = result.name
-                items[index].state = result.skipped == true ? .skipped : .sent
-                items[index].note = Self.note(for: result)
-                if result.skipped != true { sent += 1 }
-            } catch let error as KoboError where error.needsPIN {
-                items[index].state = .failed(error.localizedDescription)
-                needsPIN = true
-                if scoped { file.stopAccessingSecurityScopedResource() }
-                break
-            } catch {
-                items[index].state = .failed(error.localizedDescription)
-            }
-            if scoped { file.stopAccessingSecurityScopedResource() }
+    func send(_ files: [URL], to client: KoboClient, securityScoped: Bool = false) async {
+        prepare(files)
+        // Lets a send that's under way go on for a while in the background.
+        let background = BackgroundActivity("Sending books")
+        defer {
+            isRunning = false
+            background.end()
         }
-        if sent > 0 {
-            imported = await client.rescan()
+
+        await withTaskGroup(of: Void.self) { group in
+            for (index, file) in files.enumerated() {
+                if index >= 2 { await group.next() }
+                if needsPIN || Task.isCancelled { break }
+                group.addTask { await self.send(file, at: index, to: client, securityScoped: securityScoped) }
+            }
+        }
+        if !Task.isCancelled, items.contains(where: { $0.state == .sent }) {
+            importing = .running
+            importing = switch await client.rescan() {
+            case .finished: .finished
+            case .started: .started
+            case .unavailable: .unavailable
+            }
+        }
+    }
+
+    /// Leaves files in a Kobo's mailbox. It collects them when it's online.
+    func send(_ files: [URL], to mailbox: Mailbox, of koboID: Kobo.ID, securityScoped: Bool = false) async {
+        prepare(files)
+        let background = BackgroundActivity("Sending books")
+        defer {
+            isRunning = false
+            background.end()
+        }
+        for (file, item) in zip(files, items) {
+            if Task.isCancelled { return }
+            update(item.id) { $0.state = .sending }
+            let scoped = securityScoped && file.startAccessingSecurityScopedResource()
+            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+            do {
+                let sent = try await mailbox.send(file, as: file.lastPathComponent, progress: progress(of: item.id))
+                SentBooks.add(.init(id: sent, name: file.lastPathComponent), for: koboID)
+                update(item.id) { ($0.progress, $0.state) = (1, .mailed) }
+            } catch {
+                update(item.id) { $0.state = .failed(error.localizedDescription) }
+            }
+        }
+    }
+
+    private func update(_ id: UUID, _ change: (inout Item) -> Void) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return } // cleared
+        change(&items[i])
+    }
+
+    private func progress(of id: UUID) -> @Sendable (Double) -> Void {
+        { [weak self] fraction in
+            Task { @MainActor in
+                self?.update(id) {
+                    guard $0.state == .sending, fraction >= 1 || fraction - $0.progress >= 0.01 else { return }
+                    $0.progress = fraction
+                    // Everything's sent; the Kobo is converting or looking up details.
+                    if fraction >= 1 { $0.state = .processing }
+                }
+            }
+        }
+    }
+
+    private func send(_ file: URL, at index: Int, to client: KoboClient, securityScoped: Bool) async {
+        let id = items[index].id
+        update(id) { $0.state = .sending }
+        let scoped = securityScoped && file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        do {
+            let result = try await client.upload(file, as: file.lastPathComponent, progress: progress(of: id))
+            update(id) {
+                $0.progress = 1
+                $0.name = result.name
+                $0.state = result.skipped == true ? .skipped : .sent
+                $0.note = Self.note(for: result)
+            }
+        } catch {
+            if (error as? KoboError)?.needsPIN == true { needsPIN = true }
+            update(id) { $0.state = .failed(error.localizedDescription) }
         }
     }
 
@@ -85,8 +145,23 @@ final class TransferQueue: ObservableObject {
     }
 
     func clear() {
-        guard !isRunning else { return }
         items = []
-        imported = nil
+        importing = nil
+        isRunning = false
     }
+}
+
+/// Asks iOS for some time to finish when the app goes to the background.
+/// Works in the Share extension too, unlike UIApplication's background tasks.
+private final class BackgroundActivity: @unchecked Sendable {
+    private let finished = DispatchSemaphore(value: 0)
+
+    init(_ reason: String) {
+        ProcessInfo.processInfo.performExpiringActivity(withReason: reason) { [finished] expired in
+            // Holding on to this block is what keeps the app running.
+            if expired { finished.signal() } else { finished.wait() }
+        }
+    }
+
+    func end() { finished.signal() }
 }

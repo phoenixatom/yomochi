@@ -39,6 +39,8 @@ struct KoboRow: View {
     let kobo: Kobo
     let info: KoboInfo?
     let reachable: Bool
+    /// Can be sent books when it isn't reachable.
+    var hasMailbox = false
     var selected = false
 
     var body: some View {
@@ -78,8 +80,10 @@ struct KoboRow: View {
     }
 
     @ViewBuilder private var details: some View {
-        if !reachable {
-            Text("Not responding — it may be asleep")
+        if hasMailbox && (!reachable || kobo.linkOnly) {
+            Text("Collects books when its Wi‑Fi is on")
+        } else if !reachable {
+            Text("Not responding. It may be asleep.")
         } else if let info {
             HStack(spacing: 10) {
                 if let battery = info.battery {
@@ -112,6 +116,24 @@ private struct CompactLabel: LabelStyle {
         HStack(spacing: 3) {
             configuration.icon
             configuration.title
+        }
+    }
+}
+
+/// What the Kobo is doing with books that were just sent.
+struct ImportNote: View {
+    let state: TransferQueue.Import
+
+    var body: some View {
+        switch state {
+        case .running:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Adding to your Kobo’s library…")
+            }
+        case .finished: Text("Added to your Kobo’s library.")
+        case .started: Text("Your Kobo is adding them to its library.")
+        case .unavailable: Text(BookName.importHint)
         }
     }
 }
@@ -161,10 +183,15 @@ struct TransferRow: View {
             }
         case .sent:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                .accessibilityLabel("Sent")
+        case .mailed:
+            Image(systemName: "paperplane.circle.fill").foregroundStyle(.tint)
+                .accessibilityLabel("Sent, waiting for the Kobo")
         case .skipped:
             Text("Already on Kobo").foregroundStyle(.secondary)
         case .failed:
             Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                .accessibilityLabel("Not sent")
         }
     }
 }

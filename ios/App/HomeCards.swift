@@ -89,7 +89,7 @@ struct ReadingShelf: View {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(books) { book in
                     NavigationLink {
-                        BookDetailView(client: client, bookID: book.id, fallbackTitle: book.title)
+                        BookDetailView(client: client, book: book)
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             CoverImage(client: client, book: book, width: 84)
@@ -200,23 +200,40 @@ struct MascotMessage: View {
 /// Progress of books being sent, at the top of the home screen.
 struct TransferCard: View {
     @ObservedObject var queue: TransferQueue
+    /// The Kobo's name while it's asleep; books wait for it.
+    let asleep: String?
+    let cancel: () -> Void
+
+    private var title: String {
+        if !queue.isRunning { return queue.failures.isEmpty ? "Sent" : "Couldn’t Send" }
+        if queue.importing == .running { return "Sent" }
+        return asleep.map { "Waiting for \($0)" } ?? "Sending"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(queue.isRunning ? "Sending" : queue.failures.isEmpty ? "Sent" : "Couldn’t Send")
+                Text(title)
                     .font(.headline)
                 Spacer()
-                if !queue.isRunning && !queue.failures.isEmpty {
+                if queue.isRunning && queue.importing == nil {
+                    Button("Cancel", role: .cancel, action: cancel)
+                        .font(.subheadline)
+                } else if !queue.isRunning && (!queue.failures.isEmpty || queue.importing == .unavailable) {
                     Button("Dismiss") { withAnimation { queue.clear() } }
                         .font(.subheadline)
                 }
             }
+            if queue.isRunning, asleep != nil {
+                Text("Wake it up and your books will be sent.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(queue.items) { item in
                 TransferRow(item: item)
             }
-            if let imported = queue.imported {
-                Text(imported ? "Your Kobo is adding them to its library." : BookName.importHint)
+            if let importing = queue.importing {
+                ImportNote(state: importing)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

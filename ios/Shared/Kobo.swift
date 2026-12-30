@@ -1,7 +1,8 @@
 import Foundation
 import Network
+import UniformTypeIdentifiers
 
-/// A Kobo running the EzKobo agent, found on the local network via Bonjour.
+/// A Kobo running the Yomochi agent, found on the local network via Bonjour.
 struct Kobo: Identifiable, Hashable {
     /// Bonjour service name, e.g. "Libra Colour 1A2B". Unique per device.
     let id: String
@@ -9,10 +10,15 @@ struct Kobo: Identifiable, Hashable {
     let endpoint: NWEndpoint
     /// Address advertised in the TXT record, if any.
     let address: URL?
+    /// Added with a link code and never seen on this Wi‑Fi: it can be sent
+    /// books, but not looked at.
+    var linkOnly = false
+
+    var isSample: Bool { id == SampleKobo.id }
 }
 
-struct KoboInfo: Decodable, Hashable {
-    struct Battery: Decodable, Hashable {
+struct KoboInfo: Codable, Hashable {
+    struct Battery: Codable, Hashable {
         let level: Int
         let charging: Bool
     }
@@ -83,7 +89,7 @@ struct UploadResult: Decodable {
     let metadata: String?
 }
 
-struct Book: Decodable, Hashable {
+struct Book: Codable, Hashable {
     /// Path relative to the Kobo's storage, e.g. "Books/Dune.epub".
     let name: String
     let size: Int64
@@ -96,6 +102,8 @@ struct Book: Decodable, Hashable {
     let progress: Int?
     /// The Kobo's library ID, for details and cover.
     let id: String?
+    /// Whether the Kobo has a cover for it (nil from older agents).
+    let cover: Bool?
 
     var listID: String { name }
     var date: Date { Date(timeIntervalSince1970: mtime) }
@@ -114,6 +122,10 @@ enum BookName {
     /// Shown after sending when the Kobo couldn't import by itself.
     static let importHint = "On your Kobo, open the menu and tap Import new books to add them to your library."
 
+    /// What the Kobo can open, for the file picker.
+    static let types: [UTType] = [.epub, .pdf, .plainText, .html, .rtf, .jpeg, .png, .gif, .bmp, .tiff]
+        + ["mobi", "cbz", "cbr"].compactMap { UTType(filenameExtension: $0) }
+
     static func format(_ name: String) -> String {
         name.lowercased().hasSuffix(".kepub.epub") ? "KEPUB" : (name as NSString).pathExtension.uppercased()
     }
@@ -128,18 +140,21 @@ struct KoboError: LocalizedError {
 
 /// Talks to the agent's HTTP API.
 struct KoboClient {
+    let koboID: Kobo.ID
     let base: URL
     /// Sent with every request when the Kobo has a PIN.
     var pin: String?
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForRequest = 12
+        config.protocolClasses = [SampleKobo.self] + (config.protocolClasses ?? [])
         return URLSession(configuration: config)
     }()
 
+    /// Also how we tell whether the Kobo is awake, so it doesn't wait long.
     func info() async throws -> KoboInfo {
-        try await get("api/info")
+        try await get("api/info", timeout: 5)
     }
 
     func books() async throws -> [Book] {
@@ -164,13 +179,18 @@ struct KoboClient {
         try check(data, response)
     }
 
-    /// Asks the Kobo to import new books. Returns false if it couldn't.
-    func rescan() async -> Bool {
-        struct Response: Decodable { let ok: Bool }
-        guard let (data, _) = try? await Self.session.data(for: request(base.appending(path: "api/rescan"), method: "POST")),
-              let response = try? JSONDecoder().decode(Response.self, from: data)
-        else { return false }
-        return response.ok
+    enum ImportResult { case finished, started, unavailable }
+
+    /// Asks the Kobo to import new books, and waits for it to finish if the
+    /// Kobo can tell.
+    func rescan() async -> ImportResult {
+        struct Response: Decodable { let ok: Bool; let done: Bool? }
+        var request = request(base.appending(path: "api/rescan"), method: "POST")
+        request.timeoutInterval = 40
+        guard let (data, _) = try? await Self.session.data(for: request),
+              let response = try? JSONDecoder().decode(Response.self, from: data), response.ok
+        else { return .unavailable }
+        return response.done == true ? .finished : .started
     }
 
     func reading() async throws -> ReadingSummary {
@@ -185,9 +205,10 @@ struct KoboClient {
         return try JSONDecoder().decode(BookDetail.self, from: data)
     }
 
-    func coverData(_ id: String) async throws -> Data {
+    func coverData(_ id: String, small: Bool) async throws -> Data {
         var components = URLComponents(url: base.appending(path: "api/cover"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "id", value: id)]
+        if small { components.queryItems?.append(URLQueryItem(name: "size", value: "small")) }
         let (data, response) = try await Self.session.data(for: request(components.url!, method: "GET"))
         try check(data, response)
         return data
@@ -223,8 +244,28 @@ struct KoboClient {
         try check(data, response)
     }
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
-        let (data, response) = try await Self.session.data(for: request(base.appending(path: path), method: "GET"))
+    /// Sending from anywhere, as the Kobo has it.
+    struct Remote: Decodable {
+        let on: Bool
+        let code: String?
+
+        var link: LinkCode? { on ? code.flatMap { LinkCode($0) } : nil }
+    }
+
+    /// Throws if the Kobo's software is too old to know.
+    func remote() async throws -> Remote { try await get("api/remote") }
+
+    func setRemote(on: Bool) async throws -> Remote {
+        let (data, response) = try await Self.session.data(
+            for: request(base.appending(path: "api/remote"), method: on ? "PUT" : "DELETE"))
+        try check(data, response)
+        return try JSONDecoder().decode(Remote.self, from: data)
+    }
+
+    private func get<T: Decodable>(_ path: String, timeout: TimeInterval? = nil) async throws -> T {
+        var request = request(base.appending(path: path), method: "GET")
+        if let timeout { request.timeoutInterval = timeout }
+        let (data, response) = try await Self.session.data(for: request)
         try check(data, response)
         return try JSONDecoder().decode(T.self, from: data)
     }
@@ -240,7 +281,7 @@ struct KoboClient {
     private func request(_ url: URL, method: String) -> URLRequest {
         var request = URLRequest(url: url)
         request.httpMethod = method
-        if let pin { request.setValue(pin, forHTTPHeaderField: "X-EzKobo-PIN") }
+        if let pin { request.setValue(pin, forHTTPHeaderField: "X-Yomochi-PIN") }
         return request
     }
 
@@ -251,7 +292,9 @@ struct KoboClient {
         return URL(string: base.absoluteString + "/api/books/" + encoded)!
     }
 
-    private func check(_ data: Data, _ response: URLResponse) throws {
+    private func check(_ data: Data, _ response: URLResponse) throws { try Self.check(data, response) }
+
+    static func check(_ data: Data, _ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse, http.statusCode >= 300 else { return }
         struct Failure: Decodable { let error: String }
         let message = (try? JSONDecoder().decode(Failure.self, from: data))?.error
@@ -260,7 +303,7 @@ struct KoboClient {
     }
 }
 
-private final class UploadProgress: NSObject, URLSessionTaskDelegate {
+final class UploadProgress: NSObject, URLSessionTaskDelegate {
     let onProgress: @Sendable (Double) -> Void
 
     init(onProgress: @escaping @Sendable (Double) -> Void) {
