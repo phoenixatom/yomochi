@@ -26,6 +26,19 @@ modcache=$(go env GOMODCACHE)
 	echo "The covers in the app's sample Kobo are by [Standard Ebooks](https://standardebooks.org),"
 	echo "dedicated to the public domain under CC0 1.0."
 	echo
+	echo "## Android app"
+	echo
+	echo "The Android app includes these, under the Apache License 2.0:"
+	echo
+	echo "- AndroidX and Jetpack Compose, by The Android Open Source Project"
+	echo "- Material Symbols, by Google"
+	echo "- Kotlin, kotlinx.coroutines and kotlinx.serialization, by JetBrains"
+	echo "- OkHttp and Okio, by Square"
+	echo
+	echo '````'
+	cat scripts/licenses/Apache-2.0.txt
+	echo '````'
+	echo
 	echo "## NickelMenu — https://github.com/pgaskin/NickelMenu"
 	echo
 	echo '````'

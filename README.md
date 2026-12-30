@@ -4,7 +4,7 @@
 
 <h1 align="center">Yomochi</h1>
 
-<p align="center">Send books from your iPhone to your Kobo over Wi‑Fi, without a cable or an account.</p>
+<p align="center">Send books from your phone to your Kobo over Wi‑Fi, without a cable or an account.</p>
 
 <p align="center">
   <img src="docs/screenshot-light.png" width="250" alt="Yomochi home: reading stats, Continue Reading with the mascot, and Also Reading">
@@ -164,6 +164,14 @@ Choose your team under Signing & Capabilities for the **Yomochi** and
 `dev.yomochi.app` in `ios/project.yml`. Run on your iPhone and allow **Local
 Network** access.
 
+## Install the Android app
+
+You need Android 8 or later, and Android Studio or the Android SDK to build it.
+
+```sh
+cd android && ./gradlew installDebug    # with the phone connected
+```
+
 ## Use
 
 1. Turn on Wi‑Fi on the Kobo.
@@ -292,6 +300,8 @@ go run ./cmd/yomochi serve -addr :8081 -dir tmp/libra -state tmp/libra-state -re
 | `relay/` | The mailbox server (Cloudflare Worker and R2) |
 | `site/` | The website, browser installer and send page |
 | `ios/` | iPhone app, Share extension, shared code |
+| `android/` | Android app |
+| `store/` | Store listing text and images |
 
 ## License
 
