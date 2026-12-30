@@ -5,8 +5,16 @@
 
 # Xcode
 /ios/build/
-/ios/EzKobo.xcodeproj/
+/ios/Yomochi.xcodeproj/
 xcuserdata/
 .DS_Store
 /.cache/
 /ios/Team.local
+
+# Cloudflare
+# relay/.env and site/.env hold CLOUDFLARE_ACCOUNT_ID, for deploying.
+.env
+/relay/.wrangler/
+/site/.wrangler/
+node_modules/
+/site/public/packages/

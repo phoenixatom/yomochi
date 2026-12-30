@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yomochi-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "yomochi-relay.seastack.mv", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "BOXES", "bucket_name": "yomochi-boxes" }],
+  // Per address: plenty for a household, not for guessing or filling storage.
+  "ratelimits": [
+    { "name": "READS", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "WRITES", "namespace_id": "4102", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // Deletes books nobody collected.
+  "triggers": { "crons": ["17 * * * *"] },
+  // Counts and errors only; requests aren't logged, so mailbox names aren't either.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
