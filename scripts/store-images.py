@@ -109,5 +109,9 @@ def feature():
 # A round camera hole instead of the iPhone's.
 PUNCH = ".glass::before { width: calc(17 * var(--u)); height: calc(17 * var(--u)); top: calc(17 * var(--u)); }"
 frames("app-store", 440, 956, 3, 1.14, FRAMES, f"bottom: {-956 * .045}px")  # iPhone 6.9", 1320 x 2868
+# The same images for the 6.3" iPhones, 1206 x 2622, which is the size App Store Connect requires.
+(STORE / "app-store/medium").mkdir(exist_ok=True)
+for shot in (STORE / "app-store").glob("*.png"):
+    subprocess.run(["magick", shot, "-resize", "1206x2622!", "-strip", STORE / "app-store/medium" / shot.name], check=True)
 frames("google-play", 432, 768, 2.5, 1.02, ANDROID, "top: 216px", PUNCH)  # 1080 x 1920
 feature()
